@@ -1,0 +1,130 @@
+/**
+ * Modelo de dados da Guilda.
+ * Cada interface espelha uma tabela planejada para o backend (ver docs/supabase-integration.md),
+ * por isso os campos são planos e serializáveis.
+ */
+export type PlayerId = "p1" | "p2";
+export type Category = "habit" | "house" | "company";
+export type Frequency = "daily" | "weekly" | "biweekly" | "once";
+export type CycleFrequency = Exclude<Frequency, "once">;
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  hp: number; // 0..100
+  xp: number; // XP total acumulado
+  coins: number;
+}
+
+export interface Dragon {
+  name: string; // vazio = ainda sem nome
+  hp: number; // 0..100
+  fainted: boolean;
+  /** Dia (YYYY-MM-DD) a partir do qual a Missão de Resgate vale. */
+  rescueDay: string | null;
+}
+
+export interface Guild {
+  name: string;
+  chest: number; // Baú da Guilda
+  healthyStreak: number; // dias seguidos com 100% dos hábitos
+  bestStreak: number;
+  createdAt: string;
+  /** Segunda-feira que inicia a contagem dos ciclos quinzenais. */
+  biweeklyAnchor: string;
+}
+
+export interface Quest {
+  id: string;
+  title: string;
+  category: Category;
+  frequency: Frequency;
+  /** Dono do hábito ou responsável pela missão da empresa. Casa = null (quem fizer, marca). */
+  ownerId: PlayerId | null;
+  deadline: string | null; // YYYY-MM-DD (missões únicas da empresa)
+  createdAt: string;
+  completedCycle: string | null;
+  completedBy: PlayerId | null;
+  completedAt: string | null;
+  penalized: boolean; // missões únicas que já sofreram dano por atraso
+}
+
+export interface Completion {
+  id: string;
+  questId: string;
+  questTitle: string;
+  category: Category;
+  frequency: Frequency;
+  playerId: PlayerId;
+  at: string;
+  cycle: string;
+  xp: number;
+  coins: number;
+  hpDelta: number;
+  dragonHpDelta: number;
+}
+
+export type RewardScope = "individual" | "guild";
+export type RewardLock = "healthy7" | null;
+
+export interface Reward {
+  id: string;
+  title: string;
+  description: string;
+  cost: number;
+  scope: RewardScope;
+  lock: RewardLock;
+  icon: string;
+}
+
+export interface Redemption {
+  id: string;
+  rewardId: string;
+  title: string;
+  cost: number;
+  scope: RewardScope;
+  playerId: PlayerId;
+  at: string;
+}
+
+export type EventKind =
+  | "penalty"
+  | "faint"
+  | "rescue"
+  | "streak"
+  | "levelup"
+  | "evolve"
+  | "medal"
+  | "transfer"
+  | "info";
+
+export interface GameEvent {
+  id: string;
+  at: string;
+  kind: EventKind;
+  message: string;
+}
+
+export interface MedalUnlock {
+  id: string;
+  at: string;
+}
+
+export interface GameState {
+  version: number;
+  guild: Guild;
+  players: Record<PlayerId, Player>;
+  dragon: Dragon;
+  quests: Quest[];
+  completions: Completion[];
+  rewards: Reward[];
+  redemptions: Redemption[];
+  events: GameEvent[];
+  medals: MedalUnlock[];
+  /** Última chave de ciclo processada para cada frequência. */
+  cycles: Record<CycleFrequency, string>;
+  /** Jogador usando este aparelho (vira o usuário logado quando houver login). */
+  activePlayer: PlayerId;
+  /** Dias simulados à frente (ferramenta de teste). */
+  devOffsetDays: number;
+}

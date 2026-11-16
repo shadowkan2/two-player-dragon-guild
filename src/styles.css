@@ -1,9 +1,6 @@
 /*
  * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
- * - Keep every @import in this top block, above @theme and the rest of the file. Install an
- *   npm package before @importing its CSS. Never @import a remote URL (web fonts, CDN CSS): the
- *   build resolves @import from the filesystem. Load those with a <link> in the head() of
- *   src/routes/__root.tsx and name the family in a --font-* token in @theme inline below.
+ * Keep every @import in this top block. Web fonts are loaded via <link> in src/routes/__root.tsx.
  */
 @import "tailwindcss" source(none);
 @source "../src";
@@ -12,24 +9,14 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system definition.
- *
- * The design lives in this file: oklch color tokens on the shadcn variables
- * (--background, --foreground, --primary, --secondary, --muted, --accent, ...) plus
- * new tokens as needed, font tokens, and custom styles and animations.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ * Design system — "Interface SAO": HUD translúcido sobre um vazio azul-noite,
+ * ciano neon para interação, dourado para recompensas e HP em verde/amarelo/vermelho.
  */
 
 @theme inline {
+  --font-display: "Rajdhani", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Exo 2", ui-sans-serif, system-ui, sans-serif;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -57,6 +44,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-hp-good: var(--hp-good);
+  --color-hp-warn: var(--hp-warn);
+  --color-hp-danger: var(--hp-danger);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -73,74 +65,54 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
-}
+  --radius: 0.5rem;
+  --background: oklch(0.17 0.022 267.3); /* #0B0F19 */
+  --foreground: oklch(0.95 0.015 230);
+  --card: oklch(0.228 0.033 265.7); /* #151C2C */
+  --card-foreground: oklch(0.95 0.015 230);
+  --popover: oklch(0.21 0.03 266);
+  --popover-foreground: oklch(0.95 0.015 230);
+  --primary: oklch(0.844 0.146 209.3); /* #00E5FF */
+  --primary-foreground: oklch(0.17 0.022 267.3);
+  --secondary: oklch(0.27 0.035 262);
+  --secondary-foreground: oklch(0.92 0.02 230);
+  --muted: oklch(0.25 0.03 264);
+  --muted-foreground: oklch(0.7 0.035 245);
+  --accent: oklch(0.3 0.05 230);
+  --accent-foreground: oklch(0.95 0.015 230);
+  --destructive: oklch(0.637 0.208 25.3);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.844 0.146 209.3 / 16%);
+  --input: oklch(0.844 0.146 209.3 / 22%);
+  --ring: oklch(0.844 0.146 209.3 / 70%);
 
-.dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --gold: oklch(0.887 0.182 95.3); /* #FFD700 */
+  --gold-foreground: oklch(0.22 0.04 80);
+  --hp-good: oklch(0.8 0.2 148);
+  --hp-warn: oklch(0.861 0.173 91.9);
+  --hp-danger: oklch(0.637 0.208 25.3);
+
+  --glass: oklch(0.228 0.033 265.7 / 68%);
+  --glass-strong: oklch(0.2 0.03 266 / 88%);
+  --glow-primary: 0 0 24px oklch(0.844 0.146 209.3 / 35%);
+  --glow-gold: 0 0 22px oklch(0.887 0.182 95.3 / 35%);
+  --glow-danger: 0 0 28px oklch(0.637 0.208 25.3 / 55%);
+  --gradient-xp: linear-gradient(90deg, oklch(0.6 0.15 230), var(--primary));
+  --gradient-gold: linear-gradient(135deg, var(--gold), oklch(0.78 0.16 70));
+
+  --chart-1: var(--primary);
+  --chart-2: var(--gold);
+  --chart-3: var(--hp-good);
+  --chart-4: var(--hp-warn);
+  --chart-5: var(--hp-danger);
+  --sidebar: var(--glass-strong);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 @layer base {
@@ -148,8 +120,168 @@
     border-color: var(--color-border);
   }
 
+  html {
+    color-scheme: dark;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.844 0.146 209.3 / 14%), transparent 70%),
+      radial-gradient(ellipse 50% 40% at 100% 100%, oklch(0.887 0.182 95.3 / 5%), transparent 70%),
+      linear-gradient(oklch(0.844 0.146 209.3 / 4%) 1px, transparent 1px),
+      linear-gradient(90deg, oklch(0.844 0.146 209.3 / 4%) 1px, transparent 1px);
+    background-size: auto, auto, 44px 44px, 44px 44px;
+    background-attachment: fixed;
   }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+  }
+}
+
+/* Painel translúcido estilo HUD */
+@utility glass {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 5%), 0 18px 40px -24px oklch(0 0 0 / 70%);
+}
+
+@utility glass-strong {
+  background: var(--glass-strong);
+  backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--border);
+}
+
+/* Cantoneiras em ciano típicas dos menus SAO */
+@utility sao-frame {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      linear-gradient(var(--primary), var(--primary)) top left / 14px 2px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) top left / 2px 14px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) top right / 14px 2px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) top right / 2px 14px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom left / 14px 2px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom left / 2px 14px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom right / 14px 2px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom right / 2px 14px no-repeat;
+    opacity: 0.75;
+  }
+}
+
+@utility sao-frame-danger {
+  border-color: oklch(0.637 0.208 25.3 / 60%);
+  box-shadow: var(--glow-danger);
+  &::before {
+    filter: hue-rotate(170deg) saturate(2);
+  }
+}
+
+@utility hud-label {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+@utility text-glow {
+  text-shadow: 0 0 14px oklch(0.844 0.146 209.3 / 55%);
+}
+
+@utility text-glow-gold {
+  text-shadow: 0 0 14px oklch(0.887 0.182 95.3 / 45%);
+}
+
+@utility shadow-glow {
+  box-shadow: var(--glow-primary);
+}
+
+@utility shadow-glow-gold {
+  box-shadow: var(--glow-gold);
+}
+
+/* Barras de status com recorte diagonal (estilo HP SAO) */
+@utility bar-track {
+  position: relative;
+  overflow: hidden;
+  background: oklch(0.12 0.02 266 / 80%);
+  border: 1px solid oklch(1 0 0 / 8%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+@utility bar-good {
+  background: linear-gradient(90deg, oklch(0.62 0.17 150), var(--hp-good));
+  box-shadow: 0 0 12px oklch(0.8 0.2 148 / 55%);
+}
+
+@utility bar-warn {
+  background: linear-gradient(90deg, oklch(0.72 0.16 75), var(--hp-warn));
+  box-shadow: 0 0 12px oklch(0.861 0.173 91.9 / 55%);
+}
+
+@utility bar-danger {
+  background: linear-gradient(90deg, oklch(0.5 0.2 25), var(--hp-danger));
+  box-shadow: 0 0 12px oklch(0.637 0.208 25.3 / 65%);
+}
+
+@utility bar-xp {
+  background: var(--gradient-xp);
+  box-shadow: 0 0 12px oklch(0.844 0.146 209.3 / 50%);
+}
+
+@utility bar-gold {
+  background: var(--gradient-gold);
+  box-shadow: var(--glow-gold);
+}
+
+@utility dragon-glow {
+  filter: drop-shadow(0 0 28px oklch(0.844 0.146 209.3 / 45%));
+}
+
+@utility dragon-fainted {
+  filter: grayscale(1) brightness(0.45) drop-shadow(0 0 24px oklch(0.637 0.208 25.3 / 80%));
+}
+
+@utility animate-float {
+  animation: float 5s ease-in-out infinite;
+}
+
+@utility animate-danger {
+  animation: danger-pulse 1.6s ease-in-out infinite;
+}
+
+@utility animate-scan {
+  animation: scan 3.5s linear infinite;
+}
+
+@utility pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes danger-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 oklch(0.637 0.208 25.3 / 0%); }
+  50% { box-shadow: 0 0 32px 2px oklch(0.637 0.208 25.3 / 55%); }
+}
+
+@keyframes scan {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(400%); }
 }

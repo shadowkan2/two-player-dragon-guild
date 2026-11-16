@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+
+import { completeQuest, processCycles, redeemReward, isRewardLocked, transferToChest } from "@/lib/game/engine";
+import { rankForLevel, dragonStageIndex } from "@/lib/game/rules";
+import { createSeedState } from "@/lib/game/seed";
+import type { GameState } from "@/lib/game/types";
+
+// Wednesday 12:00 local time
+const WED = new Date(2026, 10, 18, 12, 0, 0);
+const at = (base: Date, days: number, hour = 12) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, hour);
+const quest = (s: GameState, title: string, owner?: string) =>
+  s.quests.find((q) => q.title === title && (owner ? q.ownerId === owner : true))!;
+
+describe("rewards", () => {
+  it("habit gives +5 HP, +10 XP and +5 coins to the owner", () => {
+    let s = createSeedState(WED);
+    s.players.p1.hp = 80;
+    s = completeQuest(s, quest(s, "Beber 3L de água", "p1").id, "p1", WED);
+    expect(s.players.p1).toMatchObject({ hp: 85, xp: 10, coins: 125 });
+  });
+
+  it("house tasks reward whoever completed them and heal the dragon +5", () => {
+    let s = createSeedState(WED);
+    s.dragon.hp = 50;
+    s = completeQuest(s, quest(s, "Arrumar a cama").id, "p2", WED);
+    expect(s.players.p2).toMatchObject({ xp: 15, coins: 110 });
+    expect(s.players.p1.xp).toBe(0);
+    expect(s.dragon.hp).toBe(55);
+    s = completeQuest(s, quest(s, "Lavar roupa").id, "p2", WED);
+    expect(s.players.p2).toMatchObject({ xp: 55, coins: 135 });
+    s = completeQuest(s, quest(s, "Lavar a geladeira").id, "p1", WED);
+    expect(s.players.p1).toMatchObject({ xp: 80, coins: 170 });
+  });
+
+  it("company missions give +50 XP and +30 coins", async () => {
+    const { upsertQuest } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = upsertQuest(s, { title: "Enviar proposta", category: "company", frequency: "once", ownerId: "p2", deadline: null }, WED);
+    s = completeQuest(s, quest(s, "Enviar proposta").id, "p2", WED);
+    expect(s.players.p2).toMatchObject({ xp: 50, coins: 130 });
+  });
+
+  it("a player cannot complete the partner's habit", () => {
+    const s = createSeedState(WED);
+    expect(() => completeQuest(s, quest(s, "Comer fruta", "p2").id, "p1", WED)).toThrow();
+  });
+});
+
+describe("penalties", () => {
+  it("missed habit at day end: -15 HP owner, -10 HP dragon; missed daily chore: -10 both, -15 dragon", () => {
+    let s = createSeedState(WED);
+    // Do everything except one habit of p1 and one daily chore
+    for (const q of s.quests.filter((q) => q.frequency === "daily")) {
+      if (q.title === "Comer fruta" && q.ownerId === "p1") continue;
+      if (q.title === "Arrumar a sala") continue;
+      s = completeQuest(s, q.id, q.ownerId ?? "p1", WED);
+    }
+    const before = { p1: s.players.p1.hp, p2: s.players.p2.hp, dragon: s.dragon.hp };
+    s = processCycles(s, at(WED, 1, 9));
+    expect(s.players.p1.hp).toBe(before.p1 - 15 - 10);
+    expect(s.players.p2.hp).toBe(before.p2 - 10);
+    expect(s.dragon.hp).toBe(before.dragon - 10 - 15);
+  });
+
+  it("weekly chores only cause damage when the week ends (Sunday -> Monday)", () => {
+    let s = createSeedState(WED);
+    const hitLaundry = (st: GameState) => st.events.some((e) => e.kind === "penalty" && e.message.includes('"Lavar roupa"'));
+    s = processCycles(s, at(WED, 4, 23)); // Sunday 23:00
+    expect(hitLaundry(s)).toBe(false);
+    s = processCycles(s, at(WED, 5, 8)); // Monday 08:00
+    expect(hitLaundry(s)).toBe(true);
+  });
+});
+
+describe("dragon faint and rescue", () => {
+  it("dragon at 0 HP faints and revives at 50 HP after 100% of the next day's daily tasks", () => {
+    let s = createSeedState(WED);
+    s.dragon.hp = 10;
+    s = processCycles(s, at(WED, 1, 8)); // nothing done Wednesday
+    expect(s.dragon.fainted).toBe(true);
+    expect(s.dragon.hp).toBe(0);
+    const thu = at(WED, 1, 10);
+    for (const q of s.quests.filter((q) => q.frequency === "daily")) s = completeQuest(s, q.id, q.ownerId ?? "p2", thu);
+    expect(s.dragon.fainted).toBe(false);
+    expect(s.dragon.hp).toBe(50);
+  });
+});
+
+describe("Pedir Lanche lock", () => {
+  it("stays locked until 7 consecutive healthy days, then unlocks", () => {
+    let s = createSeedState(WED);
+    const snack = s.rewards.find((r) => r.lock === "healthy7")!;
+    for (let d = 0; d < 7; d++) {
+      const day = at(WED, d, 10);
+      s = processCycles(s, day);
+      expect(isRewardLocked(s, snack)).toBe(true);
+      for (const q of s.quests.filter((q) => q.category === "habit")) s = completeQuest(s, q.id, q.ownerId!, day);
+    }
+    s = processCycles(s, at(WED, 7, 10));
+    expect(s.guild.healthyStreak).toBe(7);
+    expect(isRewardLocked(s, snack)).toBe(false);
+    s = transferToChest(s, "p1", 100, at(WED, 7, 10));
+    s = redeemReward(s, snack.id, "p1", at(WED, 7, 10));
+    expect(s.guild.chest).toBe(50); // 150 + 100 deposited - 200
+    expect(s.guild.healthyStreak).toBe(0); // buying resets the streak
+  });
+});
+
+describe("progression labels", () => {
+  it("ranks and dragon stages follow level thresholds", () => {
+    expect(rankForLevel(1)).toBe("Aprendiz");
+    expect(rankForLevel(5)).toBe("Aventureiro");
+    expect(rankForLevel(10)).toBe("Cavaleiro");
+    expect(rankForLevel(15)).toBe("Estrategista");
+    expect(rankForLevel(25)).toBe("Mestre da Guilda");
+    expect(dragonStageIndex(2)).toBe(0);
+    expect(dragonStageIndex(4)).toBe(1);
+    expect(dragonStageIndex(35)).toBe(4);
+  });
+});

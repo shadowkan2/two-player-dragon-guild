@@ -1,0 +1,75 @@
+import { cycleKey, weekKey } from "./rules";
+import type { Frequency, GameState, PlayerId, Quest, Reward } from "./types";
+
+export const SCHEMA_VERSION = 1;
+
+const HABITS = ["Beber 3L de água", "Academia / Cardio", "Dormir até 23h", "Acordar às 8h", "Comer fruta"];
+
+const HOUSE: Record<Exclude<Frequency, "once">, string[]> = {
+  daily: ["Arrumar a cama", "Lavar fogão e balcão", "Limpar caixa dos gatos", "Arrumar a sala", "Organizar o quarto"],
+  weekly: [
+    "Lavar o banheiro do casal",
+    "Lavar banheiro social",
+    "Trocar roupa de banho e cama",
+    "Lavar roupa",
+    "Estender a roupa",
+    "Recolher e dobrar a roupa",
+    "Limpar chão do quarto",
+    "Limpar chão da cozinha",
+    "Limpar chão da sala",
+    "Lavar área de serviço",
+    "Tirar pó da sala",
+    "Tirar pó da cozinha",
+    "Tirar pó do quarto",
+    "Tirar pó da área de serviço",
+  ],
+  biweekly: [
+    "Lavar o box do banheiro do casal",
+    "Lavar box do banheiro social",
+    "Lavar a geladeira",
+    "Lavar os espelhos",
+    "Lavar os vidros",
+    "Lavar a garagem",
+  ],
+};
+
+const REWARDS: Reward[] = [
+  { id: "reward-massage", title: "Massagem Relaxante", description: "Uma massagem caprichada do seu par.", cost: 100, scope: "individual", lock: null, icon: "hand-heart" },
+  { id: "reward-sushi", title: "Noite do Sushi", description: "Jantar especial de sushi a dois.", cost: 300, scope: "guild", lock: null, icon: "fish" },
+  { id: "reward-snack", title: "Pedir Lanche", description: "Liberado após uma semana inteira de hábitos saudáveis.", cost: 200, scope: "guild", lock: "healthy7", icon: "sandwich" },
+];
+
+/** Estado inicial com dados de teste: missões pré-cadastradas e algumas moedas para explorar a Taverna. */
+export function createSeedState(now: Date = new Date()): GameState {
+  const createdAt = now.toISOString();
+  const anchor = weekKey(now);
+  const quests: Quest[] = [];
+  const add = (id: string, title: string, category: Quest["category"], frequency: Frequency, ownerId: PlayerId | null) =>
+    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false });
+
+  (["p1", "p2"] as const).forEach((owner) => HABITS.forEach((t, i) => add(`habit-${owner}-${i}`, t, "habit", "daily", owner)));
+  (Object.keys(HOUSE) as (keyof typeof HOUSE)[]).forEach((f) => HOUSE[f].forEach((t, i) => add(`house-${f}-${i}`, t, "house", f, null)));
+
+  return {
+    version: SCHEMA_VERSION,
+    guild: { name: "Guilda Aurora", chest: 150, healthyStreak: 0, bestStreak: 0, createdAt, biweeklyAnchor: anchor },
+    players: {
+      p1: { id: "p1", name: "Jogador 1", hp: 100, xp: 0, coins: 120 },
+      p2: { id: "p2", name: "Jogador 2", hp: 100, xp: 0, coins: 100 },
+    },
+    dragon: { name: "", hp: 100, fainted: false, rescueDay: null },
+    quests,
+    completions: [],
+    rewards: REWARDS.map((r) => ({ ...r })),
+    redemptions: [],
+    events: [],
+    medals: [],
+    cycles: {
+      daily: cycleKey("daily", now, anchor),
+      weekly: cycleKey("weekly", now, anchor),
+      biweekly: cycleKey("biweekly", now, anchor),
+    },
+    activePlayer: "p1",
+    devOffsetDays: 0,
+  };
+}
