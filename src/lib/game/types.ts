@@ -5,7 +5,7 @@
  */
 export type PlayerId = "p1" | "p2";
 export type Category = "habit" | "house" | "company";
-export type Frequency = "daily" | "weekly" | "biweekly" | "once";
+export type Frequency = "daily" | "weekly" | "biweekly" | "monthly" | "once";
 export type CycleFrequency = Exclude<Frequency, "once">;
 
 export interface Player {
@@ -47,6 +47,20 @@ export interface Quest {
   completedBy: PlayerId | null;
   completedAt: string | null;
   penalized: boolean; // missões únicas que já sofreram dano por atraso
+  /** Hábito ligado a um contador (ex.: água do dia), concluído automaticamente na meta. */
+  tracker: "water" | null;
+}
+
+export interface WaterEntry {
+  at: string;
+  ml: number;
+}
+
+/** Registro de água do dia de um jogador (zera quando o dia muda). */
+export interface WaterDay {
+  day: string;
+  ml: number;
+  entries: WaterEntry[];
 }
 
 export interface Completion {
@@ -125,6 +139,7 @@ export interface GameState {
   cycles: Record<CycleFrequency, string>;
   /** Jogador usando este aparelho (vira o usuário logado quando houver login). */
   activePlayer: PlayerId;
+  water: Record<PlayerId, WaterDay>;
   /** Dias simulados à frente (ferramenta de teste). */
   devOffsetDays: number;
 }

@@ -12,6 +12,7 @@ import { AVATARS } from "./assets";
 import { CoinAmount } from "./Bars";
 import { ConfirmButton } from "./ConfirmButton";
 import { QuestDialog } from "./QuestDialog";
+import { WaterMini } from "./WaterTracker";
 
 export function QuestItem({ quest, showOwner = false, compact = false }: { quest: Quest; showOwner?: boolean; compact?: boolean }) {
   const { state, now, dispatch } = useGame();
@@ -66,6 +67,7 @@ export function QuestItem({ quest, showOwner = false, compact = false }: { quest
             </span>
           )}
         </div>
+        {quest.tracker === "water" && quest.ownerId && <WaterMini playerId={quest.ownerId} />}
       </div>
 
       {(showOwner && owner) || (done && doneBy) ? (

@@ -6,6 +6,7 @@ import { CoinAmount, MeterBar } from "@/components/game/Bars";
 import { DragonPanel } from "@/components/game/DragonPanel";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { QuestItem } from "@/components/game/QuestItem";
+import { WaterTracker } from "@/components/game/WaterTracker";
 import { isQuestDone, todayHabitProgress } from "@/lib/game/engine";
 import { HEALTHY_STREAK_GOAL } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
@@ -40,6 +41,7 @@ function Dashboard() {
     .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9"));
   const pendingWeekly = state.quests.filter((q) => q.category === "house" && q.frequency === "weekly" && !done(q)).length;
   const pendingBiweekly = state.quests.filter((q) => q.category === "house" && q.frequency === "biweekly" && !done(q)).length;
+  const pendingMonthly = state.quests.filter((q) => q.category === "house" && q.frequency === "monthly" && !done(q)).length;
 
   return (
     <>
@@ -69,6 +71,8 @@ function Dashboard() {
         </Link>
       </div>
 
+      <WaterTracker className="mt-4" />
+
       <section className="glass sao-frame mt-4 rounded-lg p-4 sm:p-5" aria-labelledby="today-title">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 id="today-title" className="font-display text-xl font-bold uppercase tracking-wider">Missões de hoje</h2>
@@ -83,10 +87,11 @@ function Dashboard() {
           {myCompany.length > 0 && <QuestGroup title="Empresa · Minhas demandas" quests={myCompany} />}
         </div>
 
-        {(pendingWeekly > 0 || pendingBiweekly > 0) && (
+        {(pendingWeekly > 0 || pendingBiweekly > 0 || pendingMonthly > 0) && (
           <p className="mt-4 text-sm text-muted-foreground">
-            Ainda faltam <span className="font-semibold text-foreground">{pendingWeekly} semanais</span> e{" "}
-            <span className="font-semibold text-foreground">{pendingBiweekly} quinzenais</span> da casa.{" "}
+            Ainda faltam <span className="font-semibold text-foreground">{pendingWeekly} semanais</span>,{" "}
+            <span className="font-semibold text-foreground">{pendingBiweekly} quinzenais</span> e{" "}
+            <span className="font-semibold text-foreground">{pendingMonthly} mensais</span> da casa.{" "}
             <Link to="/missoes" className="text-primary hover:underline">Ver no quadro</Link>
           </p>
         )}

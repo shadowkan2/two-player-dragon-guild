@@ -6,14 +6,15 @@ import { MEDALS } from "./medals";
 import {
   CYCLE_FREQUENCIES,
   DAY_MS,
-  DRAGON_STAGES,
   HEALTHY_STREAK_GOAL,
   PENALTIES,
   PLAYER_IDS,
+  WATER_GOAL_ML,
   clampHp,
   combinedLevel,
   cycleKey,
   dayKey,
+  dragonStage,
   dragonStageIndex,
   levelInfo,
   rankForLevel,
@@ -145,7 +146,7 @@ function checkProgression(s: GameState, playerId: PlayerId, prevLevel: number, p
   }
   const stage = dragonStageIndex(combinedLevel(s.players));
   if (stage > prevStage) {
-    pushEvent(s, "evolve", `${dragonName(s)} evoluiu para ${DRAGON_STAGES[stage].name}!`, now);
+    pushEvent(s, "evolve", `${dragonName(s)} evoluiu para ${dragonStage(stage).name}!`, now);
   }
 }
 
@@ -209,8 +210,8 @@ export function undoQuest(state: GameState, questId: string, now: Date): GameSta
   const q = s.quests.find((x) => x.id === questId);
   if (!q || !isQuestDone(s, q, now)) throw new GameError("Nada para desfazer.");
   const idx = s.completions.findIndex((c) => c.questId === q.id && c.cycle === q.completedCycle);
-  if (idx >= 0) {
-    const c = s.completions[idx];
+  const c = idx >= 0 ? s.completions[idx] : undefined;
+  if (c) {
     const p = s.players[c.playerId];
     if (p.coins < c.coins) throw new GameError("As moedas dessa missão já foram gastas.");
     p.coins -= c.coins;
@@ -282,7 +283,7 @@ export function processCycles(state: GameState, now: Date): GameState {
 }
 
 export interface QuestInput {
-  id?: string;
+  id?: string | undefined;
   title: string;
   category: Category;
   frequency: Frequency;
@@ -315,8 +316,54 @@ export function upsertQuest(state: GameState, input: QuestInput, now: Date): Gam
       completedBy: null,
       completedAt: null,
       penalized: false,
+      tracker: null,
     });
   }
+  return s;
+}
+
+/* ---------------- Água do dia ---------------- */
+
+export function waterToday(s: GameState, playerId: PlayerId, now: Date) {
+  const w = s.water[playerId];
+  const today = dayKey(now);
+  return w && w.day === today ? w : { day: today, ml: 0, entries: [] };
+}
+
+/** Soma (ou remove, com valor negativo) ml de água. Ao chegar na meta, conclui o hábito de água. */
+export function addWater(state: GameState, playerId: PlayerId, ml: number, now: Date): GameState {
+  const n = Math.round(ml);
+  if (!Number.isFinite(n) || n === 0) throw new GameError("Informe uma quantidade em ml.");
+  if (Math.abs(n) > 5000) throw new GameError("Quantidade grande demais para um registro.");
+  let s = clone(state);
+  const cur = waterToday(s, playerId, now);
+  if (n < 0 && cur.ml === 0) throw new GameError("Ainda não há água registrada hoje.");
+  const before = cur.ml;
+  const after = Math.max(0, before + n);
+  s.water[playerId] = { day: cur.day, ml: after, entries: [{ at: now.toISOString(), ml: after - before }, ...cur.entries].slice(0, 60) };
+
+  const quest = s.quests.find((q) => q.tracker === "water" && q.ownerId === playerId);
+  if (quest) {
+    const done = isQuestDone(s, quest, now);
+    if (!done && after >= WATER_GOAL_ML) s = completeQuest(s, quest.id, playerId, now);
+    else if (done && after < WATER_GOAL_ML && quest.completedBy === playerId) {
+      try {
+        s = undoQuest(s, quest.id, now);
+      } catch {
+        /* moedas já gastas: mantém a conclusão */
+      }
+    }
+  }
+  return s;
+}
+
+/** Desfaz o último registro de água de hoje. */
+export function undoLastWater(state: GameState, playerId: PlayerId, now: Date): GameState {
+  const last = waterToday(state, playerId, now).entries[0];
+  if (!last) throw new GameError("Nenhum registro de água hoje.");
+  const s = addWater(state, playerId, -last.ml, now);
+  // remove o registro desfeito e o registro de correção
+  s.water[playerId].entries = s.water[playerId].entries.slice(2);
   return s;
 }
 
@@ -368,7 +415,7 @@ export function redeemReward(state: GameState, rewardId: string, playerId: Playe
 }
 
 export interface RewardInput {
-  id?: string;
+  id?: string | undefined;
   title: string;
   description: string;
   cost: number;

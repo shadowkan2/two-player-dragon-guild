@@ -4,7 +4,7 @@ import { ptBR } from "date-fns/locale";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/game/AppShell";
-import { AVATARS, MEDAL_ICONS, REWARD_ICONS } from "@/components/game/assets";
+import { AVATARS, medalIcon, rewardIcon } from "@/components/game/assets";
 import { CoinAmount } from "@/components/game/Bars";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -118,7 +118,7 @@ function Archive() {
           ) : (
             <ul className="glass divide-y divide-border rounded-lg">
               {state.redemptions.map((r) => {
-                const Icon = REWARD_ICONS[state.rewards.find((x) => x.id === r.rewardId)?.icon ?? "gift"] ?? REWARD_ICONS.gift;
+                const Icon = rewardIcon(state.rewards.find((x) => x.id === r.rewardId)?.icon ?? "gift");
                 return (
                   <li key={r.id} className="flex items-center gap-3 px-3 py-2.5">
                     <Icon className="size-6 shrink-0 text-gold" />
@@ -139,7 +139,7 @@ function Archive() {
         <TabsContent value="medals" className="mt-4">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {MEDALS.map((m) => {
-              const Icon = MEDAL_ICONS[m.icon];
+              const Icon = medalIcon(m.icon);
               const at = unlocked.get(m.id);
               return (
                 <li key={m.id} className={cn("glass flex flex-col items-center rounded-lg p-4 text-center", at ? "sao-frame border-gold/40" : "opacity-50")}>

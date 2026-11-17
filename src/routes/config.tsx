@@ -75,7 +75,8 @@ function Settings() {
           <h2 className="font-display text-lg font-bold uppercase tracking-wider">Regras da Guilda</h2>
           <ul className="space-y-1.5 text-muted-foreground">
             <li><span className="text-foreground">Hábito:</span> +5 HP, +10 XP, +5 moedas.</li>
-            <li><span className="text-foreground">Casa:</span> diária +15 XP/+10, semanal +40 XP/+25, quinzenal +80 XP/+50 — para quem fez — e +5 HP no dragão.</li>
+            <li><span className="text-foreground">Casa:</span> diária +15 XP/+10, semanal +40 XP/+25, quinzenal +80 XP/+50, mensal +150 XP/+100 — para quem fez — e +5 HP no dragão.</li>
+            <li><span className="text-foreground">Água:</span> registre em ml ao longo do dia; ao somar 3.000 ml o hábito é concluído sozinho.</li>
             <li><span className="text-foreground">Empresa:</span> +50 XP, +30 moedas.</li>
             <li><span className="text-hp-danger">Hábito/empresa não feito:</span> -15 HP no responsável, -10 HP no dragão.</li>
             <li><span className="text-hp-danger">Casa não feita:</span> -10 HP nos dois, -15 HP no dragão.</li>

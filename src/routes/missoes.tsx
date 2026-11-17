@@ -10,7 +10,7 @@ import { QuestItem } from "@/components/game/QuestItem";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isQuestDone } from "@/lib/game/engine";
-import { FREQUENCY_LABEL, cycleEnd } from "@/lib/game/rules";
+import { cycleEnd } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Category, Frequency, Quest } from "@/lib/game/types";
 
@@ -33,9 +33,9 @@ const CATS: { id: Category; label: string; icon: LucideIcon }[] = [
   { id: "house", label: "Casa", icon: House },
   { id: "company", label: "Empresa", icon: Briefcase },
 ];
-const FREQS: (Frequency | "all")[] = ["all", "daily", "weekly", "biweekly", "once"];
-const FREQ_PLURAL: Record<Frequency | "all", string> = { all: "Todas", daily: "Diárias", weekly: "Semanais", biweekly: "Quinzenais", once: "Únicas" };
-const ORDER: Frequency[] = ["daily", "weekly", "biweekly", "once"];
+const FREQS: (Frequency | "all")[] = ["all", "daily", "weekly", "biweekly", "monthly", "once"];
+const FREQ_PLURAL: Record<Frequency | "all", string> = { all: "Todas", daily: "Diárias", weekly: "Semanais", biweekly: "Quinzenais", monthly: "Mensais", once: "Únicas" };
+const ORDER: Frequency[] = ["daily", "weekly", "biweekly", "monthly", "once"];
 
 function MissionsBoard() {
   const { state, now, me, partner } = useGame();
@@ -147,7 +147,7 @@ function FrequencySection({ freq, quests, showOwner }: { freq: Frequency; quests
     <section className="glass rounded-lg p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg font-bold uppercase tracking-wider">
-          {FREQUENCY_LABEL[freq]}s <span className="text-sm text-muted-foreground">{done}/{quests.length}</span>
+          {FREQ_PLURAL[freq]} <span className="text-sm text-muted-foreground">{done}/{quests.length}</span>
         </h2>
         {end && (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">

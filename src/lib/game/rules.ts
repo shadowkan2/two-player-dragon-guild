@@ -13,7 +13,7 @@ export function dayKey(d: Date): string {
 }
 
 export function parseDayKey(k: string): Date {
-  const [y, m, d] = k.split("-").map(Number);
+  const [y = 1970, m = 1, d = 1] = k.split("-").map(Number);
   return new Date(y, m - 1, d);
 }
 
@@ -40,6 +40,11 @@ export function biweeklyKey(d: Date, anchor: string): string {
   return dayKey(addDays(a, period * 14));
 }
 
+/** Primeiro dia do mês. */
+export function monthKey(d: Date): string {
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), 1));
+}
+
 export function cycleKey(freq: Frequency, d: Date, anchor: string): string {
   switch (freq) {
     case "daily":
@@ -48,6 +53,8 @@ export function cycleKey(freq: Frequency, d: Date, anchor: string): string {
       return weekKey(d);
     case "biweekly":
       return biweeklyKey(d, anchor);
+    case "monthly":
+      return monthKey(d);
     case "once":
       return "once";
   }
@@ -62,12 +69,16 @@ export function cycleEnd(freq: Frequency, d: Date, anchor: string): Date | null 
       return addDays(parseDayKey(weekKey(d)), 7);
     case "biweekly":
       return addDays(parseDayKey(biweeklyKey(d, anchor)), 14);
+    case "monthly":
+      return new Date(d.getFullYear(), d.getMonth() + 1, 1);
     case "once":
       return null;
   }
 }
 
-export const CYCLE_FREQUENCIES: CycleFrequency[] = ["daily", "weekly", "biweekly"];
+export const CYCLE_FREQUENCIES: CycleFrequency[] = ["daily", "weekly", "biweekly", "monthly"];
+
+export const WATER_GOAL_ML = 3000;
 
 /* ---------------- Progressão ---------------- */
 
@@ -111,6 +122,10 @@ export function combinedLevel(players: Record<PlayerId, Player>): number {
   return levelInfo(players.p1.xp).level + levelInfo(players.p2.xp).level;
 }
 
+export function dragonStage(index: number) {
+  return DRAGON_STAGES[Math.max(0, Math.min(DRAGON_STAGES.length - 1, index))]!;
+}
+
 export function dragonStageIndex(level: number): number {
   let idx = 0;
   DRAGON_STAGES.forEach((s, i) => {
@@ -125,6 +140,7 @@ export const HOUSE_REWARDS: Record<Frequency, { xp: number; coins: number }> = {
   daily: { xp: 15, coins: 10 },
   weekly: { xp: 40, coins: 25 },
   biweekly: { xp: 80, coins: 50 },
+  monthly: { xp: 150, coins: 100 },
   once: { xp: 15, coins: 10 },
 };
 
@@ -177,5 +193,6 @@ export const FREQUENCY_LABEL: Record<Frequency, string> = {
   daily: "Diária",
   weekly: "Semanal",
   biweekly: "Quinzenal",
+  monthly: "Mensal",
   once: "Única",
 };

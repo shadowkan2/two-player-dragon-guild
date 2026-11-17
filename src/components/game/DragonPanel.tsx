@@ -2,7 +2,7 @@ import { Skull, Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { renameDragon, rescueProgress } from "@/lib/game/engine";
-import { DRAGON_STAGES, combinedLevel, dragonStageIndex } from "@/lib/game/rules";
+import { DRAGON_STAGES, combinedLevel, dragonStage, dragonStageIndex } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 
 import { DRAGON_IMAGES } from "./assets";
@@ -14,6 +14,7 @@ export function DragonPanel({ className }: { className?: string }) {
   const { dragon } = state;
   const level = combinedLevel(state.players);
   const stage = dragonStageIndex(level);
+  const current = dragonStage(stage);
   const next = DRAGON_STAGES[stage + 1];
   const rescue = rescueProgress(state, now);
 
@@ -36,14 +37,14 @@ export function DragonPanel({ className }: { className?: string }) {
         inputClassName="text-center text-xl"
       />
       <p className={cn("font-display text-sm font-semibold uppercase tracking-[0.2em]", dragon.fainted ? "text-hp-danger" : "text-gold")}>
-        {dragon.fainted ? "Desmaiado · Estado Crítico" : DRAGON_STAGES[stage].name}
+        {dragon.fainted ? "Desmaiado · Estado Crítico" : current.name}
       </p>
 
       <div className="relative my-3 flex aspect-square w-full max-w-[280px] items-center justify-center">
         <div className={cn("absolute inset-6 rounded-full blur-3xl", dragon.fainted ? "bg-hp-danger/20" : "bg-primary/15")} />
         <img
-          src={DRAGON_IMAGES[stage]}
-          alt={DRAGON_STAGES[stage].name}
+          src={DRAGON_IMAGES[stage] ?? DRAGON_IMAGES[0]}
+          alt={current.name}
           width={280}
           height={280}
           className={cn("relative h-full w-full object-contain", dragon.fainted ? "dragon-fainted" : "dragon-glow animate-float")}
@@ -56,8 +57,8 @@ export function DragonPanel({ className }: { className?: string }) {
         {next ? (
           <MeterBar
             label={`Evolução → ${next.name}`}
-            value={level - DRAGON_STAGES[stage].minLevel}
-            max={next.minLevel - DRAGON_STAGES[stage].minLevel}
+            value={level - current.minLevel}
+            max={next.minLevel - current.minLevel}
             right={`Nível do casal ${level}/${next.minLevel}`}
             variant="gold"
           />

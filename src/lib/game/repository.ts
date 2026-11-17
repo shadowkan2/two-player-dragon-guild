@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION } from "./seed";
+import { migrateState } from "./seed";
 import type { GameState } from "./types";
 
 /**
@@ -17,8 +17,7 @@ const KEY = "guilda-sao:state";
 function parse(raw: string | null): GameState | null {
   if (!raw) return null;
   try {
-    const s = JSON.parse(raw) as GameState;
-    return s?.version === SCHEMA_VERSION ? s : null;
+    return migrateState(JSON.parse(raw));
   } catch {
     return null;
   }

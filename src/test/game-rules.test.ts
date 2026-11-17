@@ -118,3 +118,35 @@ describe("progression labels", () => {
     expect(dragonStageIndex(35)).toBe(4);
   });
 });
+
+describe("monthly chores", () => {
+  it("give +150 XP / +100 coins and only cause damage when the month ends", async () => {
+    let s = createSeedState(WED);
+    const monthly = s.quests.find((q) => q.frequency === "monthly")!;
+    s = completeQuest(s, monthly.id, "p1", WED);
+    expect(s.players.p1).toMatchObject({ xp: 150, coins: 220 });
+    const other = s.quests.find((q) => q.frequency === "monthly" && q.id !== monthly.id)!;
+    const hit = (st: GameState) => st.events.some((e) => e.kind === "penalty" && e.message.includes(`"${other.title}"`));
+    s = processCycles(s, new Date(2026, 10, 30, 22)); // Nov 30
+    expect(hit(s)).toBe(false);
+    s = processCycles(s, new Date(2026, 11, 1, 8)); // Dec 1
+    expect(hit(s)).toBe(true);
+  });
+});
+
+describe("water log", () => {
+  it("sums ml and auto-completes the 3L habit at 3000 ml, resetting the next day", async () => {
+    const { addWater, waterToday, isQuestDone } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    const water = (st: GameState) => st.quests.find((q) => q.tracker === "water" && q.ownerId === "p1")!;
+    s = addWater(s, "p1", 500, WED);
+    s = addWater(s, "p1", 2000, WED);
+    expect(waterToday(s, "p1", WED).ml).toBe(2500);
+    expect(isQuestDone(s, water(s), WED)).toBe(false);
+    s = addWater(s, "p1", 500, WED);
+    expect(waterToday(s, "p1", WED).ml).toBe(3000);
+    expect(isQuestDone(s, water(s), WED)).toBe(true);
+    expect(s.players.p1.xp).toBe(10);
+    expect(waterToday(s, "p1", at(WED, 1)).ml).toBe(0);
+  });
+});

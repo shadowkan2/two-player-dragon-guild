@@ -1,9 +1,10 @@
-import { cycleKey, weekKey } from "./rules";
+import { cycleKey, dayKey, weekKey } from "./rules";
 import type { Frequency, GameState, PlayerId, Quest, Reward } from "./types";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
-const HABITS = ["Beber 3L de água", "Academia / Cardio", "Dormir até 23h", "Acordar às 8h", "Comer fruta"];
+export const WATER_HABIT = "Beber 3L de água";
+const HABITS = [WATER_HABIT, "Academia / Cardio", "Dormir até 23h", "Acordar às 8h", "Comer fruta"];
 
 const HOUSE: Record<Exclude<Frequency, "once">, string[]> = {
   daily: ["Arrumar a cama", "Lavar fogão e balcão", "Limpar caixa dos gatos", "Arrumar a sala", "Organizar o quarto"],
@@ -31,6 +32,7 @@ const HOUSE: Record<Exclude<Frequency, "once">, string[]> = {
     "Lavar os vidros",
     "Lavar a garagem",
   ],
+  monthly: ["Limpar o forno e o micro-ondas", "Lavar as cortinas", "Limpar ventiladores e ar-condicionado", "Organizar armários e despensa"],
 };
 
 const REWARDS: Reward[] = [
@@ -45,7 +47,7 @@ export function createSeedState(now: Date = new Date()): GameState {
   const anchor = weekKey(now);
   const quests: Quest[] = [];
   const add = (id: string, title: string, category: Quest["category"], frequency: Frequency, ownerId: PlayerId | null) =>
-    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false });
+    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false, tracker: title === WATER_HABIT ? "water" : null });
 
   (["p1", "p2"] as const).forEach((owner) => HABITS.forEach((t, i) => add(`habit-${owner}-${i}`, t, "habit", "daily", owner)));
   (Object.keys(HOUSE) as (keyof typeof HOUSE)[]).forEach((f) => HOUSE[f].forEach((t, i) => add(`house-${f}-${i}`, t, "house", f, null)));
@@ -68,8 +70,35 @@ export function createSeedState(now: Date = new Date()): GameState {
       daily: cycleKey("daily", now, anchor),
       weekly: cycleKey("weekly", now, anchor),
       biweekly: cycleKey("biweekly", now, anchor),
+      monthly: cycleKey("monthly", now, anchor),
     },
     activePlayer: "p1",
+    water: {
+      p1: { day: dayKey(now), ml: 0, entries: [] },
+      p2: { day: dayKey(now), ml: 0, entries: [] },
+    },
     devOffsetDays: 0,
   };
+}
+
+/** Atualiza dados salvos de versões anteriores sem perder o progresso. */
+export function migrateState(raw: unknown, now: Date = new Date()): GameState | null {
+  const s = raw as GameState & { version?: number };
+  if (!s || typeof s !== "object" || typeof s.version !== "number") return null;
+  if (s.version === SCHEMA_VERSION) return s;
+  if (s.version === 1) {
+    const fresh = createSeedState(now);
+    const monthly = fresh.quests.filter((q) => q.frequency === "monthly");
+    return {
+      ...s,
+      version: SCHEMA_VERSION,
+      quests: [
+        ...s.quests.map((q) => ({ ...q, tracker: q.category === "habit" && q.title === WATER_HABIT ? ("water" as const) : null })),
+        ...monthly,
+      ],
+      water: fresh.water,
+      cycles: { ...s.cycles, monthly: fresh.cycles.monthly },
+    };
+  }
+  return null;
 }

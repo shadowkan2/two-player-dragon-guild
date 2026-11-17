@@ -51,6 +51,14 @@ export const REWARD_ICONS: Record<string, LucideIcon> = {
   plane: Plane,
 };
 
+export function rewardIcon(key: string): LucideIcon {
+  return REWARD_ICONS[key] ?? Gift;
+}
+
+export function medalIcon(key: string): LucideIcon {
+  return MEDAL_ICONS[key] ?? Star;
+}
+
 export const MEDAL_ICONS: Record<string, LucideIcon> = {
   footprints: Footprints,
   swords: Swords,

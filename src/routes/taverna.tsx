@@ -3,7 +3,7 @@ import { ArrowRight, Lock, Pencil, Plus, Trash2, Vault } from "lucide-react";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/game/AppShell";
-import { AVATARS, REWARD_ICONS } from "@/components/game/assets";
+import { AVATARS, rewardIcon } from "@/components/game/assets";
 import { CoinAmount, MeterBar } from "@/components/game/Bars";
 import { ConfirmButton } from "@/components/game/ConfirmButton";
 import { RewardDialog } from "@/components/game/RewardDialog";
@@ -124,7 +124,7 @@ function Tavern() {
 
 function RewardCard({ reward: r }: { reward: Reward }) {
   const { state, me, dispatch } = useGame();
-  const Icon = REWARD_ICONS[r.icon] ?? REWARD_ICONS.gift;
+  const Icon = rewardIcon(r.icon);
   const locked = isRewardLocked(state, r);
   const balance = r.scope === "individual" ? me.coins : state.guild.chest;
   const affordable = balance >= r.cost;

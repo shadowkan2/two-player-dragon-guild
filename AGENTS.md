@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Game logic lives in pure functions in `src/lib/game/engine.ts` + `rules.ts` (state in, state out); UI only dispatches them via `useGame().dispatch`. Why: same rules can move server-side and stay unit-tested.
+- Persistence goes through the `GameRepository` interface (`src/lib/game/repository.ts`); bump `SCHEMA_VERSION` and extend `migrateState` in `seed.ts` when the state shape changes. Why: users keep progress across updates and a backend repo can swap in.
+- Reward/penalty numbers are constants in `rules.ts`, covered by `src/test/game-rules.test.ts`. Why: one source of truth for the scoring the couple agreed on.
