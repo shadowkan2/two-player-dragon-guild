@@ -1,3 +1,4 @@
+import * as React from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -17,7 +18,12 @@ interface GameContextValue {
   dispatch: (fn: Updater) => boolean;
 }
 
-const GameContext = createContext<GameContextValue | null>(null);
+// Um único contexto mesmo quando o módulo é recarregado (hot reload): sem isso, o provedor já
+// montado e os componentes recarregados apontariam para contextos diferentes.
+const globalForGame = globalThis as typeof globalThis & {
+  __guildGameContext?: React.Context<GameContextValue | null>;
+};
+const GameContext = (globalForGame.__guildGameContext ??= createContext<GameContextValue | null>(null));
 
 const TOAST_KINDS: Partial<Record<EventKind, "error" | "success" | "info" | "warning">> = {
   penalty: "error",
