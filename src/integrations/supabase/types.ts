@@ -14,13 +14,40 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      guild_saves: {
+        Row: {
+          created_at: string
+          id: string
+          revision: number
+          state: Json
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          revision?: number
+          state: Json
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          revision?: number
+          state?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      guild_load: { Args: { _key: string }; Returns: Json }
+      guild_save: {
+        Args: { _expected: number; _key: string; _state: Json }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never
