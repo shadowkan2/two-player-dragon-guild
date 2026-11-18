@@ -4,10 +4,11 @@ import { ChevronRight, HeartPulse, Vault } from "lucide-react";
 import { PageHeader } from "@/components/game/AppShell";
 import { CoinAmount, MeterBar } from "@/components/game/Bars";
 import { DragonPanel } from "@/components/game/DragonPanel";
+import { SanctuarySummary } from "@/components/game/Sanctuary";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { QuestItem } from "@/components/game/QuestItem";
 import { WaterTracker } from "@/components/game/WaterTracker";
-import { isQuestDone, todayHabitProgress } from "@/lib/game/engine";
+import { byOrder, isQuestDone, todayHabitProgress } from "@/lib/game/engine";
 import { HEALTHY_STREAK_GOAL } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Quest } from "@/lib/game/types";
@@ -32,10 +33,9 @@ function Dashboard() {
   const { state, now, me } = useGame();
   const habit = todayHabitProgress(state, now);
   const done = (q: Quest) => isQuestDone(state, q, now);
-  const sortPending = (a: Quest, b: Quest) => Number(done(a)) - Number(done(b));
 
-  const myHabits = state.quests.filter((q) => q.category === "habit" && q.ownerId === me.id && q.frequency === "daily").sort(sortPending);
-  const houseDaily = state.quests.filter((q) => q.category === "house" && q.frequency === "daily").sort(sortPending);
+  const myHabits = state.quests.filter((q) => q.category === "habit" && q.ownerId === me.id && q.frequency === "daily").sort(byOrder);
+  const houseDaily = state.quests.filter((q) => q.category === "house" && q.frequency === "daily").sort(byOrder);
   const myCompany = state.quests
     .filter((q) => q.category === "company" && q.ownerId === me.id && !done(q) && (q.frequency !== "once" || q.deadline))
     .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9"));
@@ -70,6 +70,8 @@ function Dashboard() {
           <ChevronRight className="size-5 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-gold" />
         </Link>
       </div>
+
+      <SanctuarySummary className="mt-4" />
 
       <WaterTracker className="mt-4" />
 

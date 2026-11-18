@@ -1,9 +1,9 @@
 import { formatDistanceStrict, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Check, Lock, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Lock, Pencil, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { completeQuest, deleteQuest, isQuestDone, undoQuest } from "@/lib/game/engine";
+import { completeQuest, deleteQuest, isQuestDone, isSanctuaryQuest, moveQuest, undoQuest } from "@/lib/game/engine";
 import { FREQUENCY_LABEL, dayKey, rewardFor } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Quest } from "@/lib/game/types";
@@ -14,11 +14,24 @@ import { ConfirmButton } from "./ConfirmButton";
 import { QuestDialog } from "./QuestDialog";
 import { WaterMini } from "./WaterTracker";
 
-export function QuestItem({ quest, showOwner = false, compact = false }: { quest: Quest; showOwner?: boolean; compact?: boolean }) {
+export function QuestItem({
+  quest,
+  showOwner = false,
+  compact = false,
+  siblings,
+}: {
+  quest: Quest;
+  showOwner?: boolean;
+  compact?: boolean;
+  /** Ids da lista onde a missão aparece (em ordem); mostra as setas ↑ ↓. */
+  siblings?: string[];
+}) {
   const { state, now, dispatch } = useGame();
   const done = isQuestDone(state, quest, now);
   const r = rewardFor(quest);
-  const lockedForMe = quest.category === "habit" && quest.ownerId !== state.activePlayer;
+  const lockedForMe = quest.category === "habit" && quest.ownerId !== null && quest.ownerId !== state.activePlayer;
+  const pos = siblings ? siblings.indexOf(quest.id) : -1;
+  const move = (dir: -1 | 1) => siblings && dispatch((s) => moveQuest(s, quest.id, dir, siblings));
   const owner = quest.ownerId ? state.players[quest.ownerId] : null;
   const doneBy = quest.completedBy ? state.players[quest.completedBy] : null;
   const overdue = !done && quest.deadline && quest.deadline < dayKey(now);
@@ -34,6 +47,28 @@ export function QuestItem({ quest, showOwner = false, compact = false }: { quest
         overdue && "border-hp-danger/50",
       )}
     >
+      {siblings && !compact && (
+        <div className="-ml-1.5 flex shrink-0 flex-col">
+          <button
+            type="button"
+            onClick={() => move(-1)}
+            disabled={pos <= 0}
+            aria-label={`Subir ${quest.title}`}
+            className="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-25"
+          >
+            <ArrowUp className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => move(1)}
+            disabled={pos < 0 || pos >= siblings.length - 1}
+            aria-label={`Descer ${quest.title}`}
+            className="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-25"
+          >
+            <ArrowDown className="size-3.5" />
+          </button>
+        </div>
+      )}
       <button
         type="button"
         onClick={toggle}
@@ -56,6 +91,7 @@ export function QuestItem({ quest, showOwner = false, compact = false }: { quest
         <p className={cn("truncate font-medium", done && "text-muted-foreground line-through decoration-hp-good/60")}>{quest.title}</p>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {!compact && <span className="uppercase tracking-wider">{FREQUENCY_LABEL[quest.frequency]}</span>}
+          {isSanctuaryQuest(quest) && <span className="text-gold">Santuário</span>}
           <span className="text-primary">+{r.xp} XP</span>
           <CoinAmount value={r.coins} prefix="+" className="text-xs" />
           {r.playerHp > 0 && <span className="text-hp-good">+{r.playerHp} HP</span>}
@@ -88,6 +124,7 @@ export function QuestItem({ quest, showOwner = false, compact = false }: { quest
               <Pencil className="size-4" />
             </button>
           </QuestDialog>
+          {!isSanctuaryQuest(quest) && (
           <ConfirmButton
             title="Excluir missão?"
             description={`"${quest.title}" será removida do quadro. O histórico de conclusões continua salvo.`}
@@ -97,6 +134,7 @@ export function QuestItem({ quest, showOwner = false, compact = false }: { quest
               <Trash2 className="size-4" />
             </button>
           </ConfirmButton>
+          )}
         </div>
       )}
     </li>

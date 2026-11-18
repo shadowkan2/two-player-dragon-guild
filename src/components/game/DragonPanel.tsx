@@ -1,10 +1,12 @@
-import { Skull, Sparkles } from "lucide-react";
+import { Egg, Skull, Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { renameDragon, rescueProgress } from "@/lib/game/engine";
-import { DRAGON_STAGES, combinedLevel, dragonStage, dragonStageIndex } from "@/lib/game/rules";
+import { Button } from "@/components/ui/button";
+import { bondToday, canAscend, dragonStageNow, renameDragon, rescueProgress } from "@/lib/game/engine";
+import { DRAGON_STAGES, dragonStage } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 
+import { AscendDialog } from "./AscendDialog";
 import { DRAGON_IMAGES } from "./assets";
 import { HpBar, MeterBar } from "./Bars";
 import { EditableName } from "./EditableName";
@@ -12,11 +14,11 @@ import { EditableName } from "./EditableName";
 export function DragonPanel({ className }: { className?: string }) {
   const { state, now, dispatch } = useGame();
   const { dragon } = state;
-  const level = combinedLevel(state.players);
-  const stage = dragonStageIndex(level);
+  const stage = dragonStageNow(state);
   const current = dragonStage(stage);
   const next = DRAGON_STAGES[stage + 1];
   const rescue = rescueProgress(state, now);
+  const today = bondToday(state, now);
 
   return (
     <section
@@ -27,7 +29,7 @@ export function DragonPanel({ className }: { className?: string }) {
         className,
       )}
     >
-      <p className="hud-label">Mascote da Guilda</p>
+      <p className="hud-label">Mascote da Guilda · Geração {dragon.generation}</p>
       <EditableName
         label="Nome do dragão"
         value={dragon.name}
@@ -54,18 +56,41 @@ export function DragonPanel({ className }: { className?: string }) {
 
       <div className="w-full space-y-3">
         <HpBar value={dragon.hp} size="lg" label="HP do Dragão" />
+        <ol className="grid grid-cols-5 gap-1" aria-label="Estágios do dragão">
+          {DRAGON_STAGES.map((st, i) => (
+            <li
+              key={st.short}
+              aria-current={i === stage ? "step" : undefined}
+              className={cn(
+                "truncate rounded-sm border px-1 py-0.5 text-center font-display text-[10px] font-semibold uppercase tracking-wider sm:text-[11px]",
+                i < stage && "border-gold/40 text-gold/80",
+                i === stage && "border-gold bg-gold/15 text-gold shadow-glow-gold",
+                i > stage && "border-border text-muted-foreground",
+              )}
+            >
+              {st.short}
+            </li>
+          ))}
+        </ol>
         {next ? (
           <MeterBar
             label={`Evolução → ${next.name}`}
-            value={level - current.minLevel}
-            max={next.minLevel - current.minLevel}
-            right={`Nível do casal ${level}/${next.minLevel}`}
+            value={dragon.evo - current.minEvo}
+            max={next.minEvo - current.minEvo}
+            right={`${dragon.evo.toLocaleString("pt-BR")}/${next.minEvo.toLocaleString("pt-BR")} · hoje +${today}`}
             variant="gold"
           />
         ) : (
           <p className="flex items-center justify-center gap-1.5 font-display text-sm text-gold text-glow-gold">
             <Sparkles className="size-4" /> Forma máxima alcançada
           </p>
+        )}
+        {canAscend(state) && (
+          <AscendDialog>
+            <Button variant="gold" className="w-full">
+              <Egg /> Ascender Dragão &amp; Chocar Novo Ovo
+            </Button>
+          </AscendDialog>
         )}
       </div>
 

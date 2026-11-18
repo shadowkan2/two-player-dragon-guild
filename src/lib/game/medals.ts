@@ -1,4 +1,4 @@
-import { combinedLevel, dragonStageIndex, levelInfo } from "./rules";
+import { dragonStageIndex, levelInfo } from "./rules";
 import type { GameState } from "./types";
 
 export interface MedalDef {
@@ -20,7 +20,8 @@ export const MEDALS: MedalDef[] = [
   { id: "company_10", title: "Sócio Implacável", description: "Conclua 10 missões da empresa.", icon: "briefcase", check: (s) => count(s, "company") >= 10 },
   { id: "health_7", title: "Corpo São", description: "7 dias seguidos com todos os hábitos.", icon: "heart-pulse", check: (s) => s.guild.bestStreak >= 7 },
   { id: "level_5", title: "Aventureiro", description: "Um jogador alcança o nível 5.", icon: "star", check: (s) => levelInfo(s.players.p1.xp).level >= 5 || levelInfo(s.players.p2.xp).level >= 5 },
-  { id: "dragon_young", title: "Domador de Dragões", description: "O dragão chega ao estágio Jovem.", icon: "flame", check: (s) => dragonStageIndex(combinedLevel(s.players)) >= 2 },
+  { id: "dragon_young", title: "Domador de Dragões", description: "O dragão chega ao estágio Jovem.", icon: "flame", check: (s) => s.sanctuary.length > 0 || dragonStageIndex(s.dragon.evo) >= 2 },
+  { id: "ascension", title: "Guardiões do Santuário", description: "Um Dragão Lendário ascende ao Santuário.", icon: "crown", check: (s) => s.sanctuary.length >= 1 },
   { id: "first_reward", title: "Primeiro Banquete", description: "Resgate o primeiro prêmio.", icon: "gift", check: (s) => s.redemptions.length >= 1 },
   { id: "chest_300", title: "Tesouro da Guilda", description: "Junte 300 moedas no Baú da Guilda.", icon: "gem", check: (s) => s.guild.chest >= 300 },
   { id: "rescue", title: "Ressurreição", description: "Reviva o dragão com a Missão de Resgate.", icon: "sparkles", check: (s) => s.events.some((e) => e.kind === "rescue") },

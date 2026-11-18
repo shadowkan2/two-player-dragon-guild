@@ -5,13 +5,16 @@
 import { MEDALS } from "./medals";
 import {
   CYCLE_FREQUENCIES,
+  LEGENDARY_STAGE,
+  SANCTUARY_FREQUENCIES,
+  SANCTUARY_MISS_DAMAGE,
+  bondForDay,
   DAY_MS,
   HEALTHY_STREAK_GOAL,
   PENALTIES,
   PLAYER_IDS,
   WATER_GOAL_ML,
   clampHp,
-  combinedLevel,
   cycleKey,
   dayKey,
   dragonStage,
@@ -20,6 +23,7 @@ import {
   rankForLevel,
   rewardFor,
 } from "./rules";
+import { createSeedState } from "./seed";
 import type {
   Category,
   EventKind,
@@ -29,6 +33,7 @@ import type {
   Quest,
   Reward,
   RewardScope,
+  SanctuaryDragon,
 } from "./types";
 
 export class GameError extends Error {}
@@ -59,8 +64,38 @@ export function isQuestDone(s: GameState, q: Quest, now: Date): boolean {
   return q.completedCycle !== null && q.completedCycle === cycleKey(q.frequency, now, s.guild.biweeklyAnchor);
 }
 
+/** Hábito de bem-estar ligado a um dragão do Santuário (regras próprias de HP). */
+export function isSanctuaryQuest(q: Quest): boolean {
+  return q.sanctuaryId !== null;
+}
+
+/** Ordem definida pelo casal (setas ↑ ↓). */
+export function byOrder(a: Quest, b: Quest): number {
+  return a.order - b.order;
+}
+
+export function sortQuests(quests: Quest[]): Quest[] {
+  return [...quests].sort(byOrder);
+}
+
+/** Tarefas diárias que contam para o resgate e para a evolução do dragão. */
 export function dailyQuests(s: GameState): Quest[] {
-  return s.quests.filter((q) => q.frequency === "daily");
+  return s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q));
+}
+
+export function dragonStageNow(s: GameState): number {
+  return dragonStageIndex(s.dragon.evo);
+}
+
+/** Pontos de evolução que o dia de hoje vai render se terminar como está. */
+export function bondToday(s: GameState, now: Date): number {
+  if (s.dragon.fainted) return 0;
+  const { done, total } = rescueProgress(s, now);
+  return bondForDay(done, total);
+}
+
+export function canAscend(s: GameState): boolean {
+  return !s.dragon.fainted && dragonStageNow(s) >= LEGENDARY_STAGE;
 }
 
 export function rescueProgress(s: GameState, now: Date) {
@@ -69,7 +104,7 @@ export function rescueProgress(s: GameState, now: Date) {
 }
 
 export function todayHabitProgress(s: GameState, now: Date) {
-  const h = s.quests.filter((q) => q.category === "habit" && q.frequency === "daily");
+  const h = s.quests.filter((q) => q.category === "habit" && q.frequency === "daily" && !isSanctuaryQuest(q));
   return { done: h.filter((q) => isQuestDone(s, q, now)).length, total: h.length };
 }
 
@@ -96,7 +131,7 @@ function damageDragon(s: GameState, amount: number, now: Date) {
 
 function applyPenalty(s: GameState, q: Quest, now: Date) {
   const p = PENALTIES[q.category];
-  const targets: PlayerId[] = p.bothPlayers ? PLAYER_IDS : [q.ownerId ?? s.activePlayer];
+  const targets: PlayerId[] = p.bothPlayers || !q.ownerId ? PLAYER_IDS : [q.ownerId];
   for (const id of targets) s.players[id].hp = clampHp(s.players[id].hp - p.player);
   const who = targets.map((id) => s.players[id].name).join(" e ");
   pushEvent(
@@ -130,7 +165,7 @@ function checkMedals(s: GameState, now: Date) {
   }
 }
 
-function checkProgression(s: GameState, playerId: PlayerId, prevLevel: number, prevStage: number, now: Date) {
+function checkProgression(s: GameState, playerId: PlayerId, prevLevel: number, now: Date) {
   const lvl = levelInfo(s.players[playerId].xp).level;
   if (lvl > prevLevel) {
     const prevRank = rankForLevel(prevLevel);
@@ -144,9 +179,29 @@ function checkProgression(s: GameState, playerId: PlayerId, prevLevel: number, p
       now,
     );
   }
-  const stage = dragonStageIndex(combinedLevel(s.players));
-  if (stage > prevStage) {
-    pushEvent(s, "evolve", `${dragonName(s)} evoluiu para ${dragonStage(stage).name}!`, now);
+}
+
+function sanctuaryName(d: SanctuaryDragon): string {
+  return d.name.trim() || `Dragão Lendário (Geração ${d.generation})`;
+}
+
+/** Ganho diário de evolução: proporcional às diárias concluídas no dia que fechou. */
+function gainBond(s: GameState, done: number, total: number, now: Date) {
+  if (s.dragon.fainted) return;
+  const gain = bondForDay(done, total);
+  if (gain <= 0) return;
+  const before = dragonStageIndex(s.dragon.evo);
+  s.dragon.evo += gain;
+  const after = dragonStageIndex(s.dragon.evo);
+  if (after > before) {
+    pushEvent(
+      s,
+      "evolve",
+      after >= LEGENDARY_STAGE
+        ? `${dragonName(s)} virou ${dragonStage(after).name}! Ele já pode ascender ao Santuário.`
+        : `${dragonName(s)} evoluiu para ${dragonStage(after).name}!`,
+      now,
+    );
   }
 }
 
@@ -164,7 +219,6 @@ export function completeQuest(state: GameState, questId: string, playerId: Playe
   const r = rewardFor(q);
   const p = s.players[playerId];
   const prevLevel = levelInfo(p.xp).level;
-  const prevStage = dragonStageIndex(combinedLevel(s.players));
 
   const hpBefore = p.hp;
   p.hp = clampHp(p.hp + r.playerHp);
@@ -176,6 +230,12 @@ export function completeQuest(state: GameState, questId: string, playerId: Playe
     const before = s.dragon.hp;
     s.dragon.hp = clampHp(before + r.dragonHp);
     dragonDelta = s.dragon.hp - before;
+  }
+
+  const shrine = q.sanctuaryId ? s.sanctuary.find((d) => d.id === q.sanctuaryId) : undefined;
+  if (shrine) {
+    if (shrine.hp === 0) pushEvent(s, "rescue", `${sanctuaryName(shrine)} despertou no Santuário!`, now);
+    shrine.hp = 100;
   }
 
   const cycle = cycleKey(q.frequency, now, s.guild.biweeklyAnchor);
@@ -198,7 +258,7 @@ export function completeQuest(state: GameState, questId: string, playerId: Playe
     dragonHpDelta: dragonDelta,
   });
 
-  checkProgression(s, playerId, prevLevel, prevStage, now);
+  checkProgression(s, playerId, prevLevel, now);
   checkRescue(s, now);
   checkMedals(s, now);
   return s;
@@ -250,10 +310,16 @@ export function processCycles(state: GameState, now: Date): GameState {
     const existedInPrev = (q: Quest) => cycleKey(f, new Date(q.createdAt), anchor) <= prev;
 
     const missed = s.quests.filter((q) => q.frequency === f && q.completedCycle !== prev && existedInPrev(q));
-    for (const q of missed) applyPenalty(s, q, now);
+    for (const q of missed) {
+      if (isSanctuaryQuest(q)) damageSanctuary(s, q, now);
+      else applyPenalty(s, q, now);
+    }
 
     if (f === "daily") {
-      const habits = s.quests.filter((q) => q.category === "habit" && q.frequency === "daily" && existedInPrev(q));
+      const daily = s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q) && existedInPrev(q));
+      gainBond(s, daily.filter((q) => q.completedCycle === prev).length, daily.length, now);
+
+      const habits = daily.filter((q) => q.category === "habit");
       if (habits.length > 0 && habits.every((q) => q.completedCycle === prev)) {
         s.guild.healthyStreak += 1;
         s.guild.bestStreak = Math.max(s.guild.bestStreak, s.guild.healthyStreak);
@@ -282,6 +348,20 @@ export function processCycles(state: GameState, now: Date): GameState {
   return s;
 }
 
+function damageSanctuary(s: GameState, q: Quest, now: Date) {
+  const d = s.sanctuary.find((x) => x.id === q.sanctuaryId);
+  if (!d || d.hp === 0) return;
+  d.hp = clampHp(d.hp - SANCTUARY_MISS_DAMAGE);
+  pushEvent(
+    s,
+    "penalty",
+    d.hp === 0
+      ? `"${q.title}" ficou para trás e ${sanctuaryName(d)} adormeceu no Santuário. Cumpram o hábito para despertá-lo.`
+      : `"${q.title}" ficou para trás: -${SANCTUARY_MISS_DAMAGE} HP para ${sanctuaryName(d)} no Santuário.`,
+    now,
+  );
+}
+
 export interface QuestInput {
   id?: string | undefined;
   title: string;
@@ -295,13 +375,21 @@ export function upsertQuest(state: GameState, input: QuestInput, now: Date): Gam
   const title = input.title.trim();
   if (!title) throw new GameError("Dê um nome para a missão.");
   const s = clone(state);
-  const ownerId = input.category === "house" ? null : (input.ownerId ?? s.activePlayer);
+  let ownerId = input.category === "house" ? null : (input.ownerId ?? s.activePlayer);
   const deadline = input.category === "company" ? input.deadline || null : null;
   if (input.id) {
     const q = s.quests.find((x) => x.id === input.id);
     if (!q) throw new GameError("Missão não encontrada.");
+    let category = input.category;
+    if (isSanctuaryQuest(q)) {
+      // O hábito do Santuário é sempre do casal.
+      category = "habit";
+      ownerId = null;
+    } else if (q.category === "habit" && q.ownerId === null && category === "habit") {
+      ownerId = null;
+    }
     const freqChanged = q.frequency !== input.frequency;
-    Object.assign(q, { title, category: input.category, frequency: input.frequency, ownerId, deadline });
+    Object.assign(q, { title, category, frequency: input.frequency, ownerId, deadline: category === "company" ? deadline : null });
     if (freqChanged) Object.assign(q, { completedCycle: null, completedBy: null, completedAt: null, penalized: false });
   } else {
     s.quests.push({
@@ -317,8 +405,41 @@ export function upsertQuest(state: GameState, input: QuestInput, now: Date): Gam
       completedAt: null,
       penalized: false,
       tracker: null,
+      order: nextOrder(s),
+      sanctuaryId: null,
     });
   }
+  return s;
+}
+
+function nextOrder(s: GameState): number {
+  return s.quests.reduce((m, q) => Math.max(m, q.order), -1) + 1;
+}
+
+/**
+ * Move uma missão uma posição para cima (-1) ou para baixo (+1) dentro da lista em que aparece.
+ * `siblingIds` é a lista exibida, já ordenada.
+ */
+export function moveQuest(state: GameState, id: string, dir: -1 | 1, siblingIds: string[]): GameState {
+  const idx = siblingIds.indexOf(id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= siblingIds.length) return state;
+  const s = clone(state);
+  const byId = new Map(s.quests.map((q) => [q.id, q]));
+  const siblings = siblingIds.map((x) => byId.get(x)).filter((q): q is Quest => !!q);
+  if (siblings.length !== siblingIds.length) throw new GameError("Missão não encontrada.");
+  // Reaproveita as posições já ocupadas pela lista, para não bagunçar as outras listas.
+  const slots = siblings.map((q) => q.order).sort((a, b) => a - b);
+  const unique = new Set(slots).size === slots.length;
+  const positions = unique ? slots : siblings.map((_, i) => slots[0]! + i);
+  const arranged = [...siblings];
+  [arranged[idx], arranged[target]] = [arranged[target]!, arranged[idx]!];
+  if (!unique) {
+    // Abre espaço para as posições novas sem colidir com outras missões.
+    const shift = siblings.length;
+    for (const q of s.quests) if (!siblingIds.includes(q.id) && q.order >= slots[0]!) q.order += shift;
+  }
+  arranged.forEach((q, i) => (q.order = positions[i]!));
   return s;
 }
 
@@ -368,6 +489,10 @@ export function undoLastWater(state: GameState, playerId: PlayerId, now: Date): 
 }
 
 export function deleteQuest(state: GameState, id: string): GameState {
+  const target = state.quests.find((q) => q.id === id);
+  if (target && isSanctuaryQuest(target)) {
+    throw new GameError("Este hábito mantém um dragão do Santuário vivo e não pode ser excluído. Você pode editá-lo.");
+  }
   const s = clone(state);
   s.quests = s.quests.filter((q) => q.id !== id);
   return s;
@@ -459,4 +584,81 @@ export function renamePlayer(state: GameState, id: PlayerId, name: string): Game
 
 export function renameDragon(state: GameState, name: string): GameState {
   return { ...state, dragon: { ...state.dragon, name: name.trim() } };
+}
+
+/* ---------------- Santuário ---------------- */
+
+export interface AscendInput {
+  title: string;
+  frequency: (typeof SANCTUARY_FREQUENCIES)[number];
+}
+
+/**
+ * O Dragão Lendário ascende ao Santuário, ligado a um novo hábito de bem-estar do casal,
+ * e um novo ovo (geração +1) nasce. Moedas, XP e histórico continuam.
+ */
+export function ascendDragon(state: GameState, input: AscendInput, now: Date): GameState {
+  if (!canAscend(state)) throw new GameError("Só um Dragão Lendário (e acordado) pode ascender ao Santuário.");
+  const title = input.title.trim();
+  if (!title) throw new GameError("Cadastre o hábito de bem-estar que vai manter o dragão vivo.");
+  if (!SANCTUARY_FREQUENCIES.includes(input.frequency)) throw new GameError("Escolha diária ou semanal.");
+  const s = clone(state);
+  const shrineId = uid();
+  const questId = uid();
+  const name = s.dragon.name.trim() || `Dragão Lendário (Geração ${s.dragon.generation})`;
+  s.sanctuary.push({ id: shrineId, name, generation: s.dragon.generation, ascendedAt: now.toISOString(), hp: 100, questId });
+  s.quests.push({
+    id: questId,
+    title,
+    category: "habit",
+    frequency: input.frequency,
+    ownerId: null,
+    deadline: null,
+    createdAt: now.toISOString(),
+    completedCycle: null,
+    completedBy: null,
+    completedAt: null,
+    penalized: false,
+    tracker: null,
+    order: nextOrder(s),
+    sanctuaryId: shrineId,
+  });
+  const generation = s.dragon.generation + 1;
+  s.dragon = { name: "", hp: 100, fainted: false, rescueDay: null, evo: 0, generation };
+  pushEvent(s, "evolve", `${name} ascendeu ao Santuário, guardado pelo hábito "${title}". Um novo ovo (Geração ${generation}) chocou no QG!`, now);
+  checkMedals(s, now);
+  return s;
+}
+
+/* ---------------- Recomeçar ---------------- */
+
+/**
+ * Volta ao Dia 1: jogadores no nível 1 com 0 XP, 0 moedas e HP cheio; baú e sequência zerados;
+ * dragão de volta a Ovo (geração 1) com HP cheio. Mantém só as missões e recompensas cadastradas (e os nomes).
+ */
+export function resetProgress(state: GameState, now: Date): GameState {
+  const fresh = createSeedState(now);
+  const createdAt = now.toISOString();
+  return {
+    ...fresh,
+    guild: { ...fresh.guild, name: state.guild.name },
+    players: {
+      p1: { ...fresh.players.p1, name: state.players.p1.name },
+      p2: { ...fresh.players.p2, name: state.players.p2.name },
+    },
+    dragon: { ...fresh.dragon, name: state.dragon.name },
+    quests: sortQuests(state.quests).map((q, i) => ({
+      ...q,
+      createdAt,
+      completedCycle: null,
+      completedBy: null,
+      completedAt: null,
+      penalized: false,
+      order: i,
+      // O Santuário recomeça vazio; o hábito de bem-estar continua como hábito do casal.
+      sanctuaryId: null,
+    })),
+    rewards: structuredClone(state.rewards),
+    activePlayer: state.activePlayer,
+  };
 }

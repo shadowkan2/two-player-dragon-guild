@@ -1,7 +1,7 @@
 import { cycleKey, dayKey, weekKey } from "./rules";
 import type { Frequency, GameState, PlayerId, Quest, Reward } from "./types";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const WATER_HABIT = "Beber 3L de água";
 const HABITS = [WATER_HABIT, "Academia / Cardio", "Dormir até 23h", "Acordar às 8h", "Comer fruta"];
@@ -41,25 +41,26 @@ const REWARDS: Reward[] = [
   { id: "reward-snack", title: "Pedir Lanche", description: "Liberado após uma semana inteira de hábitos saudáveis.", cost: 200, scope: "guild", lock: "healthy7", icon: "sandwich" },
 ];
 
-/** Estado inicial com dados de teste: missões pré-cadastradas e algumas moedas para explorar a Taverna. */
+/** Estado do Dia 1: missões e recompensas cadastradas, todos zerados (nível 1, 0 XP, 0 moedas, HP cheio). */
 export function createSeedState(now: Date = new Date()): GameState {
   const createdAt = now.toISOString();
   const anchor = weekKey(now);
   const quests: Quest[] = [];
   const add = (id: string, title: string, category: Quest["category"], frequency: Frequency, ownerId: PlayerId | null) =>
-    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false, tracker: title === WATER_HABIT ? "water" : null });
+    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false, tracker: title === WATER_HABIT ? "water" : null, order: quests.length, sanctuaryId: null });
 
   (["p1", "p2"] as const).forEach((owner) => HABITS.forEach((t, i) => add(`habit-${owner}-${i}`, t, "habit", "daily", owner)));
   (Object.keys(HOUSE) as (keyof typeof HOUSE)[]).forEach((f) => HOUSE[f].forEach((t, i) => add(`house-${f}-${i}`, t, "house", f, null)));
 
   return {
     version: SCHEMA_VERSION,
-    guild: { name: "Guilda Aurora", chest: 150, healthyStreak: 0, bestStreak: 0, createdAt, biweeklyAnchor: anchor },
+    guild: { name: "Guilda Aurora", chest: 0, healthyStreak: 0, bestStreak: 0, createdAt, biweeklyAnchor: anchor },
     players: {
-      p1: { id: "p1", name: "Jogador 1", hp: 100, xp: 0, coins: 120 },
-      p2: { id: "p2", name: "Jogador 2", hp: 100, xp: 0, coins: 100 },
+      p1: { id: "p1", name: "Jogador 1", hp: 100, xp: 0, coins: 0 },
+      p2: { id: "p2", name: "Jogador 2", hp: 100, xp: 0, coins: 0 },
     },
-    dragon: { name: "", hp: 100, fainted: false, rescueDay: null },
+    dragon: { name: "", hp: 100, fainted: false, rescueDay: null, evo: 0, generation: 1 },
+    sanctuary: [],
     quests,
     completions: [],
     rewards: REWARDS.map((r) => ({ ...r })),
@@ -83,15 +84,14 @@ export function createSeedState(now: Date = new Date()): GameState {
 
 /** Atualiza dados salvos de versões anteriores sem perder o progresso. */
 export function migrateState(raw: unknown, now: Date = new Date()): GameState | null {
-  const s = raw as GameState & { version?: number };
+  let s = raw as GameState & { version?: number };
   if (!s || typeof s !== "object" || typeof s.version !== "number") return null;
-  if (s.version === SCHEMA_VERSION) return s;
   if (s.version === 1) {
     const fresh = createSeedState(now);
     const monthly = fresh.quests.filter((q) => q.frequency === "monthly");
-    return {
+    s = {
       ...s,
-      version: SCHEMA_VERSION,
+      version: 2,
       quests: [
         ...s.quests.map((q) => ({ ...q, tracker: q.category === "habit" && q.title === WATER_HABIT ? ("water" as const) : null })),
         ...monthly,
@@ -100,5 +100,14 @@ export function migrateState(raw: unknown, now: Date = new Date()): GameState | 
       cycles: { ...s.cycles, monthly: fresh.cycles.monthly },
     };
   }
-  return null;
+  if (s.version === 2) {
+    s = {
+      ...s,
+      version: 3,
+      dragon: { ...s.dragon, evo: 0, generation: 1 },
+      sanctuary: [],
+      quests: s.quests.map((q, i) => ({ ...q, order: i, sanctuaryId: null })),
+    };
+  }
+  return s.version === SCHEMA_VERSION ? s : null;
 }

@@ -9,7 +9,7 @@ import { QuestDialog } from "@/components/game/QuestDialog";
 import { QuestItem } from "@/components/game/QuestItem";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isQuestDone } from "@/lib/game/engine";
+import { isQuestDone, sortQuests } from "@/lib/game/engine";
 import { cycleEnd } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Category, Frequency, Quest } from "@/lib/game/types";
@@ -49,7 +49,7 @@ function MissionsBoard() {
     <>
       <PageHeader
         title="Quadro de Missões"
-        subtitle="Toque no quadrado para concluir. Toque de novo para desfazer."
+        subtitle="Toque no quadrado para concluir (de novo desfaz). Use ↑ ↓ para mudar a ordem."
         action={
           <QuestDialog defaults={{ category: cat, frequency: freq === "all" ? "daily" : freq, ownerId: me.id }}>
             <Button variant="sao"><Plus /> Nova Missão</Button>
@@ -110,6 +110,13 @@ function MissionsBoard() {
             <p className="mb-3 text-xs text-muted-foreground">Acompanhe o progresso. Só {partner.name} pode marcar estes hábitos.</p>
             <QuestList quests={inCat.filter((q) => q.ownerId === partner.id)} empty="Nenhum hábito com esse filtro." />
           </section>
+          {inCat.some((q) => q.ownerId === null) && (
+            <section className="glass rounded-lg p-4 lg:col-span-2">
+              <h2 className="mb-1 font-display text-lg font-bold uppercase tracking-wider">Hábitos do casal</h2>
+              <p className="mb-3 text-xs text-muted-foreground">Qualquer um dos dois pode marcar. Os do Santuário mantêm os dragões lendários vivos.</p>
+              <QuestList quests={inCat.filter((q) => q.ownerId === null)} empty="Nenhum hábito com esse filtro." />
+            </section>
+          )}
         </div>
       )}
 
@@ -163,11 +170,12 @@ function FrequencySection({ freq, quests, showOwner }: { freq: Frequency; quests
 function QuestList({ quests, showOwner = false, empty }: { quests: Quest[]; showOwner?: boolean; empty: string }) {
   const { state, now } = useGame();
   if (quests.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  const sorted = [...quests].sort((a, b) => Number(isQuestDone(state, a, now)) - Number(isQuestDone(state, b, now)));
+  const sorted = sortQuests(quests);
+  const ids = sorted.map((q) => q.id);
   return (
     <ul className="space-y-2">
       {sorted.map((q) => (
-        <QuestItem key={q.id} quest={q} showOwner={showOwner} />
+        <QuestItem key={q.id} quest={q} showOwner={showOwner} siblings={ids} />
       ))}
     </ul>
   );

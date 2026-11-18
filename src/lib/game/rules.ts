@@ -110,13 +110,22 @@ export function rankForLevel(level: number): string {
   return name;
 }
 
+/**
+ * Evolução do dragão: a cada dia que fecha, o dragão ganha até BOND_PER_DAY pontos,
+ * proporcionais às tarefas diárias concluídas pelo casal. Dia 100% = 100 pontos.
+ * Lendário em 5.000 pontos: ~50 dias perfeitos, ~59 dias com 85% de constância.
+ */
+export const BOND_PER_DAY = 100;
+
 export const DRAGON_STAGES = [
-  { name: "Ovo de Dragão", minLevel: 0 },
-  { name: "Dragão Filhote", minLevel: 4 },
-  { name: "Dragão Jovem", minLevel: 10 },
-  { name: "Dragão Guardião", minLevel: 20 },
-  { name: "Dragão Lendário", minLevel: 35 },
+  { name: "Ovo de Dragão", short: "Ovo", minEvo: 0 },
+  { name: "Dragão Filhote", short: "Filhote", minEvo: 500 },
+  { name: "Dragão Jovem", short: "Jovem", minEvo: 1500 },
+  { name: "Dragão Guardião", short: "Guardião", minEvo: 3000 },
+  { name: "Dragão Lendário", short: "Lendário", minEvo: 5000 },
 ] as const;
+
+export const LEGENDARY_STAGE = DRAGON_STAGES.length - 1;
 
 export function combinedLevel(players: Record<PlayerId, Player>): number {
   return levelInfo(players.p1.xp).level + levelInfo(players.p2.xp).level;
@@ -126,13 +135,23 @@ export function dragonStage(index: number) {
   return DRAGON_STAGES[Math.max(0, Math.min(DRAGON_STAGES.length - 1, index))]!;
 }
 
-export function dragonStageIndex(level: number): number {
+export function dragonStageIndex(evo: number): number {
   let idx = 0;
   DRAGON_STAGES.forEach((s, i) => {
-    if (level >= s.minLevel) idx = i;
+    if (evo >= s.minEvo) idx = i;
   });
   return idx;
 }
+
+/** Pontos de evolução de um dia, dado quantas diárias foram concluídas. */
+export function bondForDay(done: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((BOND_PER_DAY * Math.min(done, total)) / total);
+}
+
+/** Santuário: cumprir o hábito de bem-estar enche o HP do lendário; negligenciar tira este tanto. */
+export const SANCTUARY_MISS_DAMAGE = 25;
+export const SANCTUARY_FREQUENCIES = ["daily", "weekly"] as const;
 
 /* ---------------- Recompensas e dano ---------------- */
 

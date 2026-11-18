@@ -6,6 +6,7 @@ import { useState } from "react";
 import { PageHeader } from "@/components/game/AppShell";
 import { AVATARS, medalIcon, rewardIcon } from "@/components/game/assets";
 import { CoinAmount } from "@/components/game/Bars";
+import { SanctuaryPanel } from "@/components/game/Sanctuary";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { MEDALS } from "@/lib/game/medals";
@@ -67,6 +68,8 @@ function Archive() {
           );
         })}
       </div>
+
+      <SanctuaryPanel className="mb-5" />
 
       <Tabs defaultValue="missions">
         <TabsList className="glass h-auto w-full flex-wrap justify-start gap-1 p-1">

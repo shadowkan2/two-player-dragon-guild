@@ -22,6 +22,20 @@ export interface Dragon {
   fainted: boolean;
   /** Dia (YYYY-MM-DD) a partir do qual a Missão de Resgate vale. */
   rescueDay: string | null;
+  /** Pontos de evolução acumulados com a consistência diária do casal. */
+  evo: number;
+  /** Geração do ovo atual (sobe a cada ascensão ao Santuário). */
+  generation: number;
+}
+
+/** Dragão Lendário que ascendeu ao Santuário, mantido vivo por um hábito de bem-estar. */
+export interface SanctuaryDragon {
+  id: string;
+  name: string;
+  generation: number;
+  ascendedAt: string;
+  hp: number; // 0..100 (0 = adormecido)
+  questId: string;
 }
 
 export interface Guild {
@@ -49,6 +63,10 @@ export interface Quest {
   penalized: boolean; // missões únicas que já sofreram dano por atraso
   /** Hábito ligado a um contador (ex.: água do dia), concluído automaticamente na meta. */
   tracker: "water" | null;
+  /** Posição na lista (menor aparece primeiro). */
+  order: number;
+  /** Hábito de bem-estar que mantém um dragão do Santuário vivo. */
+  sanctuaryId: string | null;
 }
 
 export interface WaterEntry {
@@ -129,6 +147,7 @@ export interface GameState {
   guild: Guild;
   players: Record<PlayerId, Player>;
   dragon: Dragon;
+  sanctuary: SanctuaryDragon[];
   quests: Quest[];
   completions: Completion[];
   rewards: Reward[];
@@ -137,7 +156,7 @@ export interface GameState {
   medals: MedalUnlock[];
   /** Última chave de ciclo processada para cada frequência. */
   cycles: Record<CycleFrequency, string>;
-  /** Jogador usando este aparelho (vira o usuário logado quando houver login). */
+  /** Jogador usando este aparelho (cada aparelho guarda a própria escolha). */
   activePlayer: PlayerId;
   water: Record<PlayerId, WaterDay>;
   /** Dias simulados à frente (ferramenta de teste). */
