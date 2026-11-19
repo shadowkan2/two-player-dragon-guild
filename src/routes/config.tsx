@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { FastForward, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/game/AppShell";
@@ -11,9 +11,8 @@ import { ConfirmButton } from "@/components/game/ConfirmButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { nowFor, processCycles, renameDragon, renameGuild, renamePlayer } from "@/lib/game/engine";
+import { nowFor, processCycles, renameDragon, renameGuild, renamePlayer, resetProgress } from "@/lib/game/engine";
 import { useGame } from "@/lib/game/store";
-import { createSeedState } from "@/lib/game/seed";
 
 export const Route = createFileRoute("/config")({
   head: () => ({
@@ -37,6 +36,11 @@ function Settings() {
     p2: state.players.p2.name,
     dragon: state.dragon.name,
   });
+
+  // Mantém o formulário em dia quando o par renomeia algo em outro aparelho.
+  useEffect(() => {
+    setNames({ guild: state.guild.name, p1: state.players.p1.name, p2: state.players.p2.name, dragon: state.dragon.name });
+  }, [state.guild.name, state.players.p1.name, state.players.p2.name, state.dragon.name]);
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +96,7 @@ function Settings() {
             {state.devOffsetDays > 0 && <span className="text-hp-warn"> (simulando +{state.devOffsetDays} dia{state.devOffsetDays > 1 ? "s" : ""})</span>}
           </p>
           <p className="text-sm text-muted-foreground">
-            Os dados ficam salvos neste aparelho e sincronizam na hora entre abas abertas (abra duas abas, uma para cada jogador).
+            O progresso da guilda fica salvo na nuvem e sincroniza na hora entre os aparelhos do casal. Cada aparelho lembra qual jogador está usando.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -107,14 +111,14 @@ function Settings() {
               <FastForward /> Avançar 1 dia (aplica penalidades)
             </Button>
             <ConfirmButton
-              title="Restaurar dados iniciais?"
-              description="Apaga progresso, histórico e missões criadas, voltando aos dados de exemplo."
-              confirmLabel="Restaurar"
+              title="Recomeçar do Dia 1?"
+              description="Zera o progresso dos dois (nível 1, 0 XP, 0 moedas, HP cheio), o Baú, a sequência, o histórico e o dragão (volta a Ovo, Geração 1). As missões e recompensas cadastradas continuam."
+              confirmLabel="Recomeçar"
               onConfirm={() => {
-                if (dispatch(() => createSeedState(new Date()))) toast.success("Guilda restaurada.");
+                if (dispatch((s) => resetProgress(s, new Date()))) toast.success("Guilda de volta ao Dia 1. Missões e recompensas mantidas.");
               }}
             >
-              <Button variant="destructive"><RotateCcw /> Restaurar dados iniciais</Button>
+              <Button variant="destructive"><RotateCcw /> Restaurar progresso (Dia 1)</Button>
             </ConfirmButton>
           </div>
         </section>

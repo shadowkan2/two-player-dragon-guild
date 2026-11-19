@@ -16,20 +16,20 @@ describe("rewards", () => {
     let s = createSeedState(WED);
     s.players.p1.hp = 80;
     s = completeQuest(s, quest(s, "Beber 3L de água", "p1").id, "p1", WED);
-    expect(s.players.p1).toMatchObject({ hp: 85, xp: 10, coins: 125 });
+    expect(s.players.p1).toMatchObject({ hp: 85, xp: 10, coins: 5 });
   });
 
   it("house tasks reward whoever completed them and heal the dragon +5", () => {
     let s = createSeedState(WED);
     s.dragon.hp = 50;
     s = completeQuest(s, quest(s, "Arrumar a cama").id, "p2", WED);
-    expect(s.players.p2).toMatchObject({ xp: 15, coins: 110 });
+    expect(s.players.p2).toMatchObject({ xp: 15, coins: 10 });
     expect(s.players.p1.xp).toBe(0);
     expect(s.dragon.hp).toBe(55);
     s = completeQuest(s, quest(s, "Lavar roupa").id, "p2", WED);
-    expect(s.players.p2).toMatchObject({ xp: 55, coins: 135 });
+    expect(s.players.p2).toMatchObject({ xp: 55, coins: 35 });
     s = completeQuest(s, quest(s, "Lavar a geladeira").id, "p1", WED);
-    expect(s.players.p1).toMatchObject({ xp: 80, coins: 170 });
+    expect(s.players.p1).toMatchObject({ xp: 80, coins: 50 });
   });
 
   it("company missions give +50 XP and +30 coins", async () => {
@@ -37,7 +37,7 @@ describe("rewards", () => {
     let s = createSeedState(WED);
     s = upsertQuest(s, { title: "Enviar proposta", category: "company", frequency: "once", ownerId: "p2", deadline: null }, WED);
     s = completeQuest(s, quest(s, "Enviar proposta").id, "p2", WED);
-    expect(s.players.p2).toMatchObject({ xp: 50, coins: 130 });
+    expect(s.players.p2).toMatchObject({ xp: 50, coins: 30 });
   });
 
   it("a player cannot complete the partner's habit", () => {
@@ -70,6 +70,15 @@ describe("penalties", () => {
     s = processCycles(s, at(WED, 5, 8)); // Monday 08:00
     expect(hitLaundry(s)).toBe(true);
   });
+
+  it("never closes a cycle backwards (a synced device whose clock is behind causes no damage)", () => {
+    const ahead = createSeedState(at(WED, 1, 1)); // saved by a device already on Thursday
+    const s = processCycles(ahead, at(WED, 0, 23)); // opened on a device still on Wednesday
+    expect(s.events.some((e) => e.kind === "penalty")).toBe(false);
+    expect(s.players.p1.hp).toBe(100);
+    expect(s.dragon.hp).toBe(100);
+    expect(s.cycles.daily).toBe(ahead.cycles.daily);
+  });
 });
 
 describe("dragon faint and rescue", () => {
@@ -100,22 +109,26 @@ describe("Pedir Lanche lock", () => {
     expect(s.guild.healthyStreak).toBe(7);
     expect(isRewardLocked(s, snack)).toBe(false);
     s = transferToChest(s, "p1", 100, at(WED, 7, 10));
+    s = transferToChest(s, "p2", 120, at(WED, 7, 10));
     s = redeemReward(s, snack.id, "p1", at(WED, 7, 10));
-    expect(s.guild.chest).toBe(50); // 150 + 100 deposited - 200
+    expect(s.guild.chest).toBe(20); // 0 + 220 deposited - 200
     expect(s.guild.healthyStreak).toBe(0); // buying resets the streak
   });
 });
 
 describe("progression labels", () => {
-  it("ranks and dragon stages follow level thresholds", () => {
+  it("ranks follow level thresholds and dragon stages follow evolution points", () => {
     expect(rankForLevel(1)).toBe("Aprendiz");
     expect(rankForLevel(5)).toBe("Aventureiro");
     expect(rankForLevel(10)).toBe("Cavaleiro");
     expect(rankForLevel(15)).toBe("Estrategista");
     expect(rankForLevel(25)).toBe("Mestre da Guilda");
-    expect(dragonStageIndex(2)).toBe(0);
-    expect(dragonStageIndex(4)).toBe(1);
-    expect(dragonStageIndex(35)).toBe(4);
+    expect(dragonStageIndex(0)).toBe(0);
+    expect(dragonStageIndex(499)).toBe(0);
+    expect(dragonStageIndex(500)).toBe(1);
+    expect(dragonStageIndex(1500)).toBe(2);
+    expect(dragonStageIndex(3000)).toBe(3);
+    expect(dragonStageIndex(5000)).toBe(4);
   });
 });
 
@@ -124,7 +137,7 @@ describe("monthly chores", () => {
     let s = createSeedState(WED);
     const monthly = s.quests.find((q) => q.frequency === "monthly")!;
     s = completeQuest(s, monthly.id, "p1", WED);
-    expect(s.players.p1).toMatchObject({ xp: 150, coins: 220 });
+    expect(s.players.p1).toMatchObject({ xp: 150, coins: 100 });
     const other = s.quests.find((q) => q.frequency === "monthly" && q.id !== monthly.id)!;
     const hit = (st: GameState) => st.events.some((e) => e.kind === "penalty" && e.message.includes(`"${other.title}"`));
     s = processCycles(s, new Date(2026, 10, 30, 22)); // Nov 30
@@ -148,5 +161,30 @@ describe("water log", () => {
     expect(isQuestDone(s, water(s), WED)).toBe(true);
     expect(s.players.p1.xp).toBe(10);
     expect(waterToday(s, "p1", at(WED, 1)).ml).toBe(0);
+  });
+});
+
+describe("restore progress (Day 1)", () => {
+  it("zeroes all progress but keeps the couple's quests and rewards", async () => {
+    const { resetProgress, upsertQuest, upsertReward } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = upsertQuest(s, { title: "Tomar remédio", category: "habit", frequency: "daily", ownerId: "p1", deadline: null }, WED);
+    s = upsertReward(s, { title: "Cinema", description: "", cost: 150, scope: "guild", icon: "gift" });
+    s = completeQuest(s, quest(s, "Arrumar a cama").id, "p1", WED);
+    s.players.p1 = { ...s.players.p1, xp: 900, coins: 400, hp: 30 };
+    s.players.p2 = { ...s.players.p2, xp: 300, coins: 80, hp: 60 };
+    s.guild = { ...s.guild, chest: 250, healthyStreak: 5, bestStreak: 5 };
+    s.dragon = { ...s.dragon, hp: 20, evo: 3200, generation: 3 };
+
+    const r = resetProgress(s, at(WED, 2));
+    for (const id of ["p1", "p2"] as const) expect(r.players[id]).toMatchObject({ xp: 0, coins: 0, hp: 100 });
+    expect(r.guild).toMatchObject({ chest: 0, healthyStreak: 0, bestStreak: 0 });
+    expect(r.dragon).toMatchObject({ hp: 100, evo: 0, generation: 1, fainted: false });
+    expect(dragonStageIndex(r.dragon.evo)).toBe(0);
+    expect(r.completions).toHaveLength(0);
+    expect(r.quests.some((q) => q.title === "Tomar remédio")).toBe(true);
+    expect(r.quests.every((q) => q.completedCycle === null)).toBe(true);
+    expect(r.rewards.some((rw) => rw.title === "Cinema")).toBe(true);
+    expect(r.quests).toHaveLength(s.quests.length);
   });
 });

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from "sonner";
 
 import { GameError, nowFor, processCycles } from "./engine";
-import { localRepository, type GameRepository } from "./repository";
+import { supabaseRepository, type GameRepository } from "./repository";
 import { createSeedState } from "./seed";
 import type { EventKind, GameState, Player } from "./types";
 
@@ -39,7 +39,7 @@ const TOAST_KINDS: Partial<Record<EventKind, "error" | "success" | "info" | "war
 export function GameProvider({
   children,
   fallback,
-  repository = localRepository,
+  repository = supabaseRepository,
 }: {
   children: ReactNode;
   fallback: ReactNode;

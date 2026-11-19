@@ -34,3 +34,9 @@ use the editor.
 - Game logic lives in pure functions in `src/lib/game/engine.ts` + `rules.ts` (state in, state out); UI only dispatches them via `useGame().dispatch`. Why: same rules can move server-side and stay unit-tested.
 - Persistence goes through the `GameRepository` interface (`src/lib/game/repository.ts`); bump `SCHEMA_VERSION` and extend `migrateState` in `seed.ts` when the state shape changes. Why: users keep progress across updates and a backend repo can swap in.
 - Reward/penalty numbers are constants in `rules.ts`, covered by `src/test/game-rules.test.ts`. Why: one source of truth for the scoring the couple agreed on.
+
+## Project rules
+
+- Cloud sync goes through `supabaseRepository` (`src/lib/game/repository.ts`): whole state in one `guild_saves` row via the `guild_load`/`guild_save` RPCs with the `x-guild-key` header, optimistic `revision` (on conflict adopt the newer remote), and a Realtime broadcast "saved" ping that makes other devices refetch. Why: header-based RLS hides rows from postgres_changes, so broadcast + refetch is the only reliable live channel.
+- `activePlayer` is per device/tab and is never taken from the synced state. Why: each partner keeps their own player selected on their own phone.
+- `processCycles` only closes cycles forward (`cur > prev`). Why: synced devices with a lagging clock/timezone must never re-apply penalties.

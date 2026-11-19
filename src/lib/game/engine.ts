@@ -297,7 +297,8 @@ export function processCycles(state: GameState, now: Date): GameState {
     q.frequency === "once" && !!q.deadline && q.deadline < today && q.completedCycle === null && !q.penalized;
   const rescueExpired = state.dragon.fainted && !!state.dragon.rescueDay && state.dragon.rescueDay < today;
   const needs =
-    CYCLE_FREQUENCIES.some((f) => state.cycles[f] !== cycleKey(f, now, anchor)) ||
+    // Só fecha ciclos para frente: um aparelho com relógio/fuso "atrasado" nunca reaplica dano.
+    CYCLE_FREQUENCIES.some((f) => cycleKey(f, now, anchor) > state.cycles[f]) ||
     state.quests.some(overdueOnce) ||
     rescueExpired;
   if (!needs) return state;
@@ -306,7 +307,7 @@ export function processCycles(state: GameState, now: Date): GameState {
   for (const f of CYCLE_FREQUENCIES) {
     const cur = cycleKey(f, now, anchor);
     const prev = s.cycles[f];
-    if (prev === cur) continue;
+    if (cur <= prev) continue;
     const existedInPrev = (q: Quest) => cycleKey(f, new Date(q.createdAt), anchor) <= prev;
 
     const missed = s.quests.filter((q) => q.frequency === f && q.completedCycle !== prev && existedInPrev(q));
