@@ -188,3 +188,59 @@ describe("restore progress (Day 1)", () => {
     expect(r.quests).toHaveLength(s.quests.length);
   });
 });
+
+describe("dragon evolution (evo)", () => {
+  it("each completed quest adds evo immediately: habit 15, daily chore 20, weekly 40, biweekly 80, monthly 150, company 35", async () => {
+    const { upsertQuest } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = completeQuest(s, quest(s, "Comer fruta", "p1").id, "p1", WED);
+    expect(s.dragon.evo).toBe(15);
+    s = completeQuest(s, quest(s, "Arrumar a cama").id, "p2", WED);
+    expect(s.dragon.evo).toBe(35);
+    s = completeQuest(s, quest(s, "Lavar roupa").id, "p1", WED);
+    expect(s.dragon.evo).toBe(75);
+    s = completeQuest(s, quest(s, "Lavar a geladeira").id, "p1", WED);
+    expect(s.dragon.evo).toBe(155);
+    s = completeQuest(s, s.quests.find((q) => q.frequency === "monthly")!.id, "p2", WED);
+    expect(s.dragon.evo).toBe(305);
+    s = upsertQuest(s, { title: "Enviar proposta", category: "company", frequency: "once", ownerId: "p2", deadline: null }, WED);
+    s = completeQuest(s, quest(s, "Enviar proposta").id, "p2", WED);
+    expect(s.dragon.evo).toBe(340);
+  });
+
+  it("Legendary still needs 5000 evo", () => {
+    expect(dragonStageIndex(4999)).toBe(3);
+    expect(dragonStageIndex(5000)).toBe(4);
+  });
+
+  it("closing the day adds no extra evo (no double counting)", () => {
+    let s = createSeedState(WED);
+    for (const q of s.quests.filter((q) => q.frequency === "daily")) s = completeQuest(s, q.id, q.ownerId ?? "p1", WED);
+    const evo = s.dragon.evo;
+    expect(evo).toBe(10 * 15 + 5 * 20);
+    s = processCycles(s, at(WED, 1, 9));
+    expect(s.dragon.evo).toBe(evo);
+  });
+
+  it("undoing a quest removes its evo", async () => {
+    const { undoQuest } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = completeQuest(s, quest(s, "Lavar roupa").id, "p1", WED);
+    s = undoQuest(s, quest(s, "Lavar roupa").id, WED);
+    expect(s.dragon.evo).toBe(0);
+  });
+
+  it("on load, a dragon with 0 evo recovers the evo of quests already in the history", () => {
+    let s = createSeedState(WED);
+    s = completeQuest(s, quest(s, "Comer fruta", "p1").id, "p1", WED); // 15
+    s = completeQuest(s, quest(s, "Lavar roupa").id, "p2", WED); // 40
+    s = completeQuest(s, quest(s, "Arrumar a cama").id, "p2", at(WED, 1)); // 20 (next day)
+    // simulate a save from before this change: no evo and no evoDelta on records
+    s.dragon.evo = 0;
+    s.completions = s.completions.map(({ evoDelta: _e, ...c }) => c);
+    const r = processCycles(s, at(WED, 1, 13));
+    expect(r.dragon.evo).toBe(75);
+    // runs only once
+    expect(processCycles(r, at(WED, 1, 14)).dragon.evo).toBe(75);
+  });
+});

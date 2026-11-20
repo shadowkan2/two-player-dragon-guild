@@ -111,11 +111,30 @@ export function rankForLevel(level: number): string {
 }
 
 /**
- * Evolução do dragão: a cada dia que fecha, o dragão ganha até BOND_PER_DAY pontos,
- * proporcionais às tarefas diárias concluídas pelo casal. Dia 100% = 100 pontos.
- * Lendário em 5.000 pontos: ~50 dias perfeitos, ~59 dias com 85% de constância.
+ * Evolução do dragão: cada missão concluída soma pontos (evo) na hora.
+ * Lendário em 5.000 pontos.
  */
-export const BOND_PER_DAY = 100;
+export const EVO_HABIT = 15;
+export const EVO_COMPANY = 35;
+export const EVO_HOUSE: Record<Frequency, number> = {
+  daily: 20,
+  weekly: 40,
+  biweekly: 80,
+  monthly: 150,
+  once: 20,
+};
+
+/** Pontos de evolução que o dragão ganha quando esta missão é concluída. */
+export function evoFor(q: Pick<Quest, "category" | "frequency">): number {
+  switch (q.category) {
+    case "habit":
+      return EVO_HABIT;
+    case "house":
+      return EVO_HOUSE[q.frequency];
+    case "company":
+      return EVO_COMPANY;
+  }
+}
 
 export const DRAGON_STAGES = [
   { name: "Ovo de Dragão", short: "Ovo", minEvo: 0 },
@@ -141,12 +160,6 @@ export function dragonStageIndex(evo: number): number {
     if (evo >= s.minEvo) idx = i;
   });
   return idx;
-}
-
-/** Pontos de evolução de um dia, dado quantas diárias foram concluídas. */
-export function bondForDay(done: number, total: number): number {
-  if (total <= 0) return 0;
-  return Math.round((BOND_PER_DAY * Math.min(done, total)) / total);
 }
 
 /** Santuário: cumprir o hábito de bem-estar enche o HP do lendário; negligenciar tira este tanto. */

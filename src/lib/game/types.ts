@@ -94,6 +94,8 @@ export interface Completion {
   coins: number;
   hpDelta: number;
   dragonHpDelta: number;
+  /** Pontos de evolução que esta conclusão deu ao dragão (ausente em registros antigos). */
+  evoDelta?: number;
 }
 
 export type RewardScope = "individual" | "guild";

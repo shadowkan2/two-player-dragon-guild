@@ -8,7 +8,6 @@ import {
   LEGENDARY_STAGE,
   SANCTUARY_FREQUENCIES,
   SANCTUARY_MISS_DAMAGE,
-  bondForDay,
   DAY_MS,
   HEALTHY_STREAK_GOAL,
   PENALTIES,
@@ -19,6 +18,7 @@ import {
   dayKey,
   dragonStage,
   dragonStageIndex,
+  evoFor,
   levelInfo,
   rankForLevel,
   rewardFor,
@@ -78,7 +78,7 @@ export function sortQuests(quests: Quest[]): Quest[] {
   return [...quests].sort(byOrder);
 }
 
-/** Tarefas diárias que contam para o resgate e para a evolução do dragão. */
+/** Tarefas diárias que contam para a Missão de Resgate. */
 export function dailyQuests(s: GameState): Quest[] {
   return s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q));
 }
@@ -87,11 +87,10 @@ export function dragonStageNow(s: GameState): number {
   return dragonStageIndex(s.dragon.evo);
 }
 
-/** Pontos de evolução que o dia de hoje vai render se terminar como está. */
+/** Pontos de evolução que o dragão já ganhou hoje com as missões concluídas. */
 export function bondToday(s: GameState, now: Date): number {
-  if (s.dragon.fainted) return 0;
-  const { done, total } = rescueProgress(s, now);
-  return bondForDay(done, total);
+  const today = dayKey(now);
+  return s.completions.reduce((sum, c) => (dayKey(new Date(c.at)) === today ? sum + (c.evoDelta ?? 0) : sum), 0);
 }
 
 export function canAscend(s: GameState): boolean {
@@ -185,10 +184,8 @@ function sanctuaryName(d: SanctuaryDragon): string {
   return d.name.trim() || `Dragão Lendário (Geração ${d.generation})`;
 }
 
-/** Ganho diário de evolução: proporcional às diárias concluídas no dia que fechou. */
-function gainBond(s: GameState, done: number, total: number, now: Date) {
-  if (s.dragon.fainted) return;
-  const gain = bondForDay(done, total);
+/** Soma pontos de evolução ao dragão e anuncia quando ele muda de estágio. */
+function gainEvo(s: GameState, gain: number, now: Date) {
   if (gain <= 0) return;
   const before = dragonStageIndex(s.dragon.evo);
   s.dragon.evo += gain;
@@ -203,6 +200,28 @@ function gainBond(s: GameState, done: number, total: number, now: Date) {
       now,
     );
   }
+}
+
+/** Conclusões que pertencem ao ovo atual (depois da última ascensão ao Santuário). */
+function completionsOfCurrentDragon(s: GameState) {
+  const lastAscension = s.sanctuary.reduce<string | null>((m, d) => (m === null || d.ascendedAt > m ? d.ascendedAt : m), null);
+  return lastAscension ? s.completions.filter((c) => c.at > lastAscension) : s.completions;
+}
+
+/** Dragão com 0 de evolução mas com missões já feitas: devolve os pontos do histórico. */
+function needsEvoRecovery(s: GameState): boolean {
+  return s.dragon.evo === 0 && completionsOfCurrentDragon(s).length > 0;
+}
+
+function recoverEvo(s: GameState, now: Date) {
+  let total = 0;
+  for (const c of completionsOfCurrentDragon(s)) {
+    c.evoDelta = evoFor(c);
+    total += c.evoDelta;
+  }
+  if (total <= 0) return;
+  pushEvent(s, "info", `${dragonName(s)} recuperou +${total.toLocaleString("pt-BR")} de evolução pelas missões já concluídas.`, now);
+  gainEvo(s, total, now);
 }
 
 /* ---------------- Ações ---------------- */
@@ -256,7 +275,9 @@ export function completeQuest(state: GameState, questId: string, playerId: Playe
     coins: r.coins,
     hpDelta: p.hp - hpBefore,
     dragonHpDelta: dragonDelta,
+    evoDelta: evoFor(q),
   });
+  gainEvo(s, evoFor(q), now);
 
   checkProgression(s, playerId, prevLevel, now);
   checkRescue(s, now);
@@ -278,6 +299,7 @@ export function undoQuest(state: GameState, questId: string, now: Date): GameSta
     p.xp = Math.max(0, p.xp - c.xp);
     p.hp = clampHp(p.hp - c.hpDelta);
     s.dragon.hp = clampHp(s.dragon.hp - c.dragonHpDelta);
+    s.dragon.evo = Math.max(0, s.dragon.evo - (c.evoDelta ?? 0));
     s.completions.splice(idx, 1);
   }
   q.completedCycle = null;
@@ -300,10 +322,12 @@ export function processCycles(state: GameState, now: Date): GameState {
     // Só fecha ciclos para frente: um aparelho com relógio/fuso "atrasado" nunca reaplica dano.
     CYCLE_FREQUENCIES.some((f) => cycleKey(f, now, anchor) > state.cycles[f]) ||
     state.quests.some(overdueOnce) ||
-    rescueExpired;
+    rescueExpired ||
+    needsEvoRecovery(state);
   if (!needs) return state;
 
   const s = clone(state);
+  if (needsEvoRecovery(s)) recoverEvo(s, now);
   for (const f of CYCLE_FREQUENCIES) {
     const cur = cycleKey(f, now, anchor);
     const prev = s.cycles[f];
@@ -318,8 +342,6 @@ export function processCycles(state: GameState, now: Date): GameState {
 
     if (f === "daily") {
       const daily = s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q) && existedInPrev(q));
-      gainBond(s, daily.filter((q) => q.completedCycle === prev).length, daily.length, now);
-
       const habits = daily.filter((q) => q.category === "habit");
       if (habits.length > 0 && habits.every((q) => q.completedCycle === prev)) {
         s.guild.healthyStreak += 1;
