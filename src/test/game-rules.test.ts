@@ -244,3 +244,87 @@ describe("dragon evolution (evo)", () => {
     expect(processCycles(r, at(WED, 1, 14)).dragon.evo).toBe(75);
   });
 });
+
+describe("weekday schedule", () => {
+  const GYM = "Academia / Cardio";
+  const MON_TUE_THU_FRI = [1, 2, 4, 5];
+  const gymPenalty = (st: GameState) =>
+    st.events.some((e) => e.kind === "penalty" && e.message.includes(`"${GYM}"`) && e.message.includes(st.players.p1.name));
+
+  it("a daily habit only shows as pending and only costs HP on the marked days", async () => {
+    const { upsertQuest, isQuestDueToday } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    const gym = quest(s, GYM, "p1");
+    s = upsertQuest(s, { id: gym.id, title: GYM, category: "habit", frequency: "daily", ownerId: "p1", deadline: null, days: MON_TUE_THU_FRI }, WED);
+    expect(isQuestDueToday(s, quest(s, GYM, "p1"), WED)).toBe(false); // Wednesday = rest day
+    expect(isQuestDueToday(s, quest(s, GYM, "p1"), at(WED, 1))).toBe(true); // Thursday
+    // Wednesday: gym not done -> no damage
+    s = processCycles(s, at(WED, 1, 8));
+    expect(gymPenalty(s)).toBe(false);
+    // Thursday: gym not done -> damage on Friday morning
+    s = processCycles(s, at(WED, 2, 8));
+    expect(gymPenalty(s)).toBe(true);
+  });
+
+  it("rest-day habits don't break the healthy streak", async () => {
+    const { upsertQuest } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    for (const owner of ["p1", "p2"] as const) {
+      const gym = quest(s, GYM, owner);
+      s = upsertQuest(s, { id: gym.id, title: GYM, category: "habit", frequency: "daily", ownerId: owner, deadline: null, days: MON_TUE_THU_FRI }, WED);
+    }
+    for (const q of s.quests.filter((q) => q.category === "habit" && q.title !== GYM)) s = completeQuest(s, q.id, q.ownerId!, WED);
+    s = processCycles(s, at(WED, 1, 8));
+    expect(s.guild.healthyStreak).toBe(1);
+  });
+
+  it("a weekly chore marked for Friday is pending from Friday and only costs HP if a Friday passed in the week", async () => {
+    const { upsertQuest, isQuestDueToday } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = upsertQuest(s, { title: "Faxina de sexta", category: "house", frequency: "weekly", ownerId: null, deadline: null, days: [5] }, WED);
+    const q = () => quest(s, "Faxina de sexta");
+    expect(isQuestDueToday(s, q(), WED)).toBe(false);
+    expect(isQuestDueToday(s, q(), at(WED, 2))).toBe(true); // Friday
+    expect(isQuestDueToday(s, q(), at(WED, 3))).toBe(true); // Saturday, still pending
+    s = processCycles(s, at(WED, 5, 8)); // Monday
+    expect(s.events.some((e) => e.kind === "penalty" && e.message.includes('"Faxina de sexta"'))).toBe(true);
+
+    // created on Saturday, after this week's Friday -> no damage when the week closes
+    let t = createSeedState(at(WED, 3));
+    t = upsertQuest(t, { title: "Faxina de sexta", category: "house", frequency: "weekly", ownerId: null, deadline: null, days: [5] }, at(WED, 3));
+    t = processCycles(t, at(WED, 5, 8));
+    expect(t.events.some((e) => e.kind === "penalty" && e.message.includes('"Faxina de sexta"'))).toBe(false);
+  });
+
+  it("no marked days works as before", async () => {
+    const { isQuestDueToday } = await import("@/lib/game/engine");
+    const s = createSeedState(WED);
+    expect(s.quests.every((q) => isQuestDueToday(s, q, WED))).toBe(true);
+  });
+});
+
+describe("custom XP and coins", () => {
+  it("a quest with custom values pays them instead of the category default", async () => {
+    const { upsertQuest } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = upsertQuest(s, { title: "Mudança de escritório", category: "company", frequency: "once", ownerId: "p1", deadline: null, xp: 300, coins: 200 }, WED);
+    expect(quest(s, "Mudança de escritório")).toMatchObject({ xp: 300, coins: 200 });
+    s = completeQuest(s, quest(s, "Mudança de escritório").id, "p1", WED);
+    expect(s.players.p1).toMatchObject({ xp: 300, coins: 200 });
+  });
+
+  it("values equal to the default (or empty) keep following the category default", async () => {
+    const { upsertQuest } = await import("@/lib/game/engine");
+    let s = createSeedState(WED);
+    s = upsertQuest(s, { title: "Ligar pro contador", category: "company", frequency: "once", ownerId: "p2", deadline: null, xp: 50, coins: null }, WED);
+    expect(quest(s, "Ligar pro contador")).toMatchObject({ xp: null, coins: null });
+    s = completeQuest(s, quest(s, "Ligar pro contador").id, "p2", WED);
+    expect(s.players.p2).toMatchObject({ xp: 50, coins: 30 });
+  });
+
+  it("rejects negative values", async () => {
+    const { upsertQuest } = await import("@/lib/game/engine");
+    const s = createSeedState(WED);
+    expect(() => upsertQuest(s, { title: "X", category: "habit", frequency: "daily", ownerId: "p1", deadline: null, xp: -5 }, WED)).toThrow();
+  });
+});

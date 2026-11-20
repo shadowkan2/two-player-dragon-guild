@@ -1,7 +1,7 @@
 import { cycleKey, dayKey, weekKey } from "./rules";
 import type { Frequency, GameState, PlayerId, Quest, Reward } from "./types";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const WATER_HABIT = "Beber 3L de água";
 const HABITS = [WATER_HABIT, "Academia / Cardio", "Dormir até 23h", "Acordar às 8h", "Comer fruta"];
@@ -47,7 +47,7 @@ export function createSeedState(now: Date = new Date()): GameState {
   const anchor = weekKey(now);
   const quests: Quest[] = [];
   const add = (id: string, title: string, category: Quest["category"], frequency: Frequency, ownerId: PlayerId | null) =>
-    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false, tracker: title === WATER_HABIT ? "water" : null, order: quests.length, sanctuaryId: null });
+    quests.push({ id, title, category, frequency, ownerId, deadline: null, createdAt, completedCycle: null, completedBy: null, completedAt: null, penalized: false, tracker: title === WATER_HABIT ? "water" : null, order: quests.length, sanctuaryId: null, days: [], xp: null, coins: null });
 
   (["p1", "p2"] as const).forEach((owner) => HABITS.forEach((t, i) => add(`habit-${owner}-${i}`, t, "habit", "daily", owner)));
   (Object.keys(HOUSE) as (keyof typeof HOUSE)[]).forEach((f) => HOUSE[f].forEach((t, i) => add(`house-${f}-${i}`, t, "house", f, null)));
@@ -107,6 +107,13 @@ export function migrateState(raw: unknown, now: Date = new Date()): GameState | 
       dragon: { ...s.dragon, evo: 0, generation: 1 },
       sanctuary: [],
       quests: s.quests.map((q, i) => ({ ...q, order: i, sanctuaryId: null })),
+    };
+  }
+  if (s.version === 3) {
+    s = {
+      ...s,
+      version: 4,
+      quests: s.quests.map((q) => ({ ...q, days: [], xp: null, coins: null })),
     };
   }
   return s.version === SCHEMA_VERSION ? s : null;

@@ -67,6 +67,11 @@ export interface Quest {
   order: number;
   /** Hábito de bem-estar que mantém um dragão do Santuário vivo. */
   sanctuaryId: string | null;
+  /** Dias da semana marcados (0 = domingo … 6 = sábado). Vazio = todos os dias. */
+  days: number[];
+  /** XP e moedas customizados (null = valor padrão da categoria/frequência). */
+  xp: number | null;
+  coins: number | null;
 }
 
 export interface WaterEntry {

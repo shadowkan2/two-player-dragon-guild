@@ -76,6 +76,61 @@ export function cycleEnd(freq: Frequency, d: Date, anchor: string): Date | null 
   }
 }
 
+/** Início do ciclo atual (null para missões únicas). */
+export function cycleStart(freq: Frequency, d: Date, anchor: string): Date | null {
+  switch (freq) {
+    case "daily":
+      return startOfDay(d);
+    case "weekly":
+      return parseDayKey(weekKey(d));
+    case "biweekly":
+      return parseDayKey(biweeklyKey(d, anchor));
+    case "monthly":
+      return new Date(d.getFullYear(), d.getMonth(), 1);
+    case "once":
+      return null;
+  }
+}
+
+/* ---------------- Dias da semana ---------------- */
+
+/** Ordem de exibição Seg → Dom (valores de Date.getDay()). */
+export const WEEKDAYS = [
+  { day: 1, label: "Seg" },
+  { day: 2, label: "Ter" },
+  { day: 3, label: "Qua" },
+  { day: 4, label: "Qui" },
+  { day: 5, label: "Sex" },
+  { day: 6, label: "Sáb" },
+  { day: 0, label: "Dom" },
+] as const;
+
+/** Limpa a lista de dias: únicos, 0..6; marcar os 7 é o mesmo que não marcar nenhum. */
+export function normalizeDays(days: readonly number[] | undefined): number[] {
+  const set = [...new Set((days ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))];
+  return set.length === 7 ? [] : set.sort((a, b) => a - b);
+}
+
+/** Sem dias marcados = todos os dias. */
+export function isScheduledDay(days: readonly number[], d: Date): boolean {
+  return days.length === 0 || days.includes(d.getDay());
+}
+
+/** Algum dia marcado cai entre `from` e `to` (inclusive, por dia)? */
+export function hasScheduledDayBetween(days: readonly number[], from: Date, to: Date): boolean {
+  if (days.length === 0) return startOfDay(from) <= startOfDay(to);
+  for (let d = startOfDay(from), i = 0; d <= to && i < 62; d = addDays(d, 1), i++) {
+    if (days.includes(d.getDay())) return true;
+  }
+  return false;
+}
+
+export function daysLabel(days: readonly number[]): string {
+  return WEEKDAYS.filter((w) => days.includes(w.day)).map((w) => w.label).join(" · ");
+}
+
+export const MAX_CUSTOM_POINTS = 10_000;
+
 export const CYCLE_FREQUENCIES: CycleFrequency[] = ["daily", "weekly", "biweekly", "monthly"];
 
 export const WATER_GOAL_ML = 3000;
@@ -183,7 +238,13 @@ export interface QuestReward {
   dragonHp: number;
 }
 
-export function rewardFor(q: Pick<Quest, "category" | "frequency">): QuestReward {
+/** Recompensa da missão: valor padrão da categoria, ou XP/moedas customizados quando definidos. */
+export function rewardFor(q: Pick<Quest, "category" | "frequency"> & Partial<Pick<Quest, "xp" | "coins">>): QuestReward {
+  const base = defaultRewardFor(q);
+  return { ...base, xp: q.xp ?? base.xp, coins: q.coins ?? base.coins };
+}
+
+export function defaultRewardFor(q: Pick<Quest, "category" | "frequency">): QuestReward {
   switch (q.category) {
     case "habit":
       return { xp: 10, coins: 5, playerHp: 5, dragonHp: 0 };

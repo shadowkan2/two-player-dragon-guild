@@ -8,7 +8,7 @@ import { SanctuarySummary } from "@/components/game/Sanctuary";
 import { PlayerCard } from "@/components/game/PlayerCard";
 import { QuestItem } from "@/components/game/QuestItem";
 import { WaterTracker } from "@/components/game/WaterTracker";
-import { byOrder, isQuestDone, todayHabitProgress } from "@/lib/game/engine";
+import { byOrder, isQuestDone, isQuestDueToday, todayHabitProgress } from "@/lib/game/engine";
 import { HEALTHY_STREAK_GOAL } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Quest } from "@/lib/game/types";
@@ -33,15 +33,17 @@ function Dashboard() {
   const { state, now, me } = useGame();
   const habit = todayHabitProgress(state, now);
   const done = (q: Quest) => isQuestDone(state, q, now);
+  // Dias de descanso: a missão só aparece pendente nos dias marcados.
+  const today = (q: Quest) => done(q) || isQuestDueToday(state, q, now);
 
-  const myHabits = state.quests.filter((q) => q.category === "habit" && q.ownerId === me.id && q.frequency === "daily").sort(byOrder);
-  const houseDaily = state.quests.filter((q) => q.category === "house" && q.frequency === "daily").sort(byOrder);
+  const myHabits = state.quests.filter((q) => q.category === "habit" && q.ownerId === me.id && q.frequency === "daily" && today(q)).sort(byOrder);
+  const houseDaily = state.quests.filter((q) => q.category === "house" && q.frequency === "daily" && today(q)).sort(byOrder);
   const myCompany = state.quests
-    .filter((q) => q.category === "company" && q.ownerId === me.id && !done(q) && (q.frequency !== "once" || q.deadline))
+    .filter((q) => q.category === "company" && q.ownerId === me.id && !done(q) && isQuestDueToday(state, q, now) && (q.frequency !== "once" || q.deadline))
     .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9"));
-  const pendingWeekly = state.quests.filter((q) => q.category === "house" && q.frequency === "weekly" && !done(q)).length;
-  const pendingBiweekly = state.quests.filter((q) => q.category === "house" && q.frequency === "biweekly" && !done(q)).length;
-  const pendingMonthly = state.quests.filter((q) => q.category === "house" && q.frequency === "monthly" && !done(q)).length;
+  const pendingWeekly = state.quests.filter((q) => q.category === "house" && q.frequency === "weekly" && !done(q) && isQuestDueToday(state, q, now)).length;
+  const pendingBiweekly = state.quests.filter((q) => q.category === "house" && q.frequency === "biweekly" && !done(q) && isQuestDueToday(state, q, now)).length;
+  const pendingMonthly = state.quests.filter((q) => q.category === "house" && q.frequency === "monthly" && !done(q) && isQuestDueToday(state, q, now)).length;
 
   return (
     <>

@@ -9,7 +9,7 @@ import { QuestDialog } from "@/components/game/QuestDialog";
 import { QuestItem } from "@/components/game/QuestItem";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isQuestDone, sortQuests } from "@/lib/game/engine";
+import { isQuestDone, isQuestDueToday, sortQuests } from "@/lib/game/engine";
 import { cycleEnd } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Category, Frequency, Quest } from "@/lib/game/types";
@@ -43,7 +43,7 @@ function MissionsBoard() {
   const [freq, setFreq] = useState<Frequency | "all">("all");
 
   const inCat = state.quests.filter((q) => q.category === cat && (freq === "all" || q.frequency === freq));
-  const count = (c: Category) => state.quests.filter((q) => q.category === c && !isQuestDone(state, q, now)).length;
+  const count = (c: Category) => state.quests.filter((q) => q.category === c && !isQuestDone(state, q, now) && isQuestDueToday(state, q, now)).length;
 
   return (
     <>

@@ -6,6 +6,7 @@ import { MEDALS } from "./medals";
 import {
   CYCLE_FREQUENCIES,
   LEGENDARY_STAGE,
+  MAX_CUSTOM_POINTS,
   SANCTUARY_FREQUENCIES,
   SANCTUARY_MISS_DAMAGE,
   DAY_MS,
@@ -14,7 +15,14 @@ import {
   PLAYER_IDS,
   WATER_GOAL_ML,
   clampHp,
+  cycleEnd,
   cycleKey,
+  cycleStart,
+  defaultRewardFor,
+  hasScheduledDayBetween,
+  isScheduledDay,
+  normalizeDays,
+  parseDayKey,
   dayKey,
   dragonStage,
   dragonStageIndex,
@@ -26,6 +34,7 @@ import {
 import { createSeedState } from "./seed";
 import type {
   Category,
+  CycleFrequency,
   EventKind,
   Frequency,
   GameState,
@@ -78,9 +87,33 @@ export function sortQuests(quests: Quest[]): Quest[] {
   return [...quests].sort(byOrder);
 }
 
-/** Tarefas diárias que contam para a Missão de Resgate. */
-export function dailyQuests(s: GameState): Quest[] {
-  return s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q));
+/** Tarefas diárias marcadas para o dia (contam para a Missão de Resgate). */
+export function dailyQuests(s: GameState, day: Date): Quest[] {
+  return s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q) && isScheduledDay(q.days, day));
+}
+
+/**
+ * A missão está valendo hoje? Diárias: só nos dias marcados. Demais frequências: a partir do
+ * primeiro dia marcado do ciclo (depois que a missão foi criada). Sem dias marcados = sempre.
+ */
+export function isQuestDueToday(s: GameState, q: Quest, now: Date): boolean {
+  if (q.days.length === 0) return true;
+  if (q.frequency === "daily") return isScheduledDay(q.days, now);
+  const start = cycleStart(q.frequency, now, s.guild.biweeklyAnchor);
+  const created = new Date(q.createdAt);
+  const from = start && start > created ? start : created;
+  return hasScheduledDayBetween(q.days, from, now);
+}
+
+/** Algum dia marcado da missão caiu dentro do ciclo `cycle` (já encerrado), depois de criada? */
+function wasScheduledInCycle(s: GameState, q: Quest, f: CycleFrequency, cycle: string): boolean {
+  if (q.days.length === 0) return true;
+  if (f === "daily") return isScheduledDay(q.days, parseDayKey(cycle));
+  const start = parseDayKey(cycle);
+  const created = new Date(q.createdAt);
+  const from = start > created ? start : created;
+  const end = cycleEnd(f, start, s.guild.biweeklyAnchor);
+  return !!end && hasScheduledDayBetween(q.days, from, new Date(end.getTime() - 1));
 }
 
 export function dragonStageNow(s: GameState): number {
@@ -98,12 +131,14 @@ export function canAscend(s: GameState): boolean {
 }
 
 export function rescueProgress(s: GameState, now: Date) {
-  const d = dailyQuests(s);
+  const d = dailyQuests(s, now);
   return { done: d.filter((q) => isQuestDone(s, q, now)).length, total: d.length };
 }
 
 export function todayHabitProgress(s: GameState, now: Date) {
-  const h = s.quests.filter((q) => q.category === "habit" && q.frequency === "daily" && !isSanctuaryQuest(q));
+  const h = s.quests.filter(
+    (q) => q.category === "habit" && q.frequency === "daily" && !isSanctuaryQuest(q) && isScheduledDay(q.days, now),
+  );
   return { done: h.filter((q) => isQuestDone(s, q, now)).length, total: h.length };
 }
 
@@ -334,14 +369,20 @@ export function processCycles(state: GameState, now: Date): GameState {
     if (cur <= prev) continue;
     const existedInPrev = (q: Quest) => cycleKey(f, new Date(q.createdAt), anchor) <= prev;
 
-    const missed = s.quests.filter((q) => q.frequency === f && q.completedCycle !== prev && existedInPrev(q));
+    // Dias de descanso (dias não marcados) não tiram HP.
+    const missed = s.quests.filter(
+      (q) => q.frequency === f && q.completedCycle !== prev && existedInPrev(q) && wasScheduledInCycle(s, q, f, prev),
+    );
     for (const q of missed) {
       if (isSanctuaryQuest(q)) damageSanctuary(s, q, now);
       else applyPenalty(s, q, now);
     }
 
     if (f === "daily") {
-      const daily = s.quests.filter((q) => q.frequency === "daily" && !isSanctuaryQuest(q) && existedInPrev(q));
+      const prevDay = parseDayKey(prev);
+      const daily = s.quests.filter(
+        (q) => q.frequency === "daily" && !isSanctuaryQuest(q) && existedInPrev(q) && isScheduledDay(q.days, prevDay),
+      );
       const habits = daily.filter((q) => q.category === "habit");
       if (habits.length > 0 && habits.every((q) => q.completedCycle === prev)) {
         s.guild.healthyStreak += 1;
@@ -392,6 +433,19 @@ export interface QuestInput {
   frequency: Frequency;
   ownerId: PlayerId | null;
   deadline: string | null;
+  /** Dias da semana marcados (vazio/ausente = todos os dias). */
+  days?: number[] | undefined;
+  /** XP/moedas customizados; null/ausente = valor padrão. */
+  xp?: number | null | undefined;
+  coins?: number | null | undefined;
+}
+
+function customPoints(value: number | null | undefined, fallback: number, what: string): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Math.floor(value);
+  if (!Number.isFinite(n) || n < 0) throw new GameError(`${what} precisa ser um número igual ou maior que zero.`);
+  if (n > MAX_CUSTOM_POINTS) throw new GameError(`${what} pode ir até ${MAX_CUSTOM_POINTS.toLocaleString("pt-BR")}.`);
+  return n === fallback ? null : n;
 }
 
 export function upsertQuest(state: GameState, input: QuestInput, now: Date): GameState {
@@ -400,6 +454,10 @@ export function upsertQuest(state: GameState, input: QuestInput, now: Date): Gam
   const s = clone(state);
   let ownerId = input.category === "house" ? null : (input.ownerId ?? s.activePlayer);
   const deadline = input.category === "company" ? input.deadline || null : null;
+  const days = normalizeDays(input.days);
+  const def = defaultRewardFor(input);
+  const xp = customPoints(input.xp, def.xp, "O XP");
+  const coins = customPoints(input.coins, def.coins, "As moedas");
   if (input.id) {
     const q = s.quests.find((x) => x.id === input.id);
     if (!q) throw new GameError("Missão não encontrada.");
@@ -412,7 +470,17 @@ export function upsertQuest(state: GameState, input: QuestInput, now: Date): Gam
       ownerId = null;
     }
     const freqChanged = q.frequency !== input.frequency;
-    Object.assign(q, { title, category, frequency: input.frequency, ownerId, deadline: category === "company" ? deadline : null });
+    const ownDef = defaultRewardFor({ category, frequency: input.frequency });
+    Object.assign(q, {
+      title,
+      category,
+      frequency: input.frequency,
+      ownerId,
+      deadline: category === "company" ? deadline : null,
+      days,
+      xp: input.xp === undefined ? q.xp : customPoints(input.xp, ownDef.xp, "O XP"),
+      coins: input.coins === undefined ? q.coins : customPoints(input.coins, ownDef.coins, "As moedas"),
+    });
     if (freqChanged) Object.assign(q, { completedCycle: null, completedBy: null, completedAt: null, penalized: false });
   } else {
     s.quests.push({
@@ -430,6 +498,9 @@ export function upsertQuest(state: GameState, input: QuestInput, now: Date): Gam
       tracker: null,
       order: nextOrder(s),
       sanctuaryId: null,
+      days,
+      xp,
+      coins,
     });
   }
   return s;
@@ -645,6 +716,9 @@ export function ascendDragon(state: GameState, input: AscendInput, now: Date): G
     tracker: null,
     order: nextOrder(s),
     sanctuaryId: shrineId,
+    days: [],
+    xp: null,
+    coins: null,
   });
   const generation = s.dragon.generation + 1;
   s.dragon = { name: "", hp: 100, fainted: false, rescueDay: null, evo: 0, generation };

@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { upsertQuest } from "@/lib/game/engine";
-import { CATEGORY_LABEL, FREQUENCY_LABEL, rewardFor } from "@/lib/game/rules";
+import { cn } from "@/lib/utils";
+import { CATEGORY_LABEL, FREQUENCY_LABEL, MAX_CUSTOM_POINTS, WEEKDAYS, defaultRewardFor, rewardFor } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Category, Frequency, PlayerId, Quest } from "@/lib/game/types";
 
@@ -25,10 +26,19 @@ export function QuestDialog({ quest, defaults, children }: { quest?: Quest; defa
     frequency: quest?.frequency ?? defaults?.frequency ?? "daily",
     ownerId: quest?.ownerId ?? defaults?.ownerId ?? state.activePlayer,
     deadline: quest?.deadline ?? "",
+    days: quest?.days ?? ([] as number[]),
+    // null = segue o valor padrão da categoria/frequência
+    xp: quest?.xp != null ? String(quest.xp) : (null as string | null),
+    coins: quest?.coins != null ? String(quest.coins) : (null as string | null),
   });
   const [form, setForm] = useState(init);
   const set = <K extends keyof ReturnType<typeof init>>(k: K, v: ReturnType<typeof init>[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const r = rewardFor(form);
+  const def = defaultRewardFor(form);
+  const toNum = (v: string | null) => (v === null || v.trim() === "" ? null : Number(v));
+  const r = rewardFor({ ...form, xp: toNum(form.xp), coins: toNum(form.coins) });
+  const customized = form.xp !== null || form.coins !== null;
+  const toggleDay = (d: number) =>
+    set("days", form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +52,9 @@ export function QuestDialog({ quest, defaults, children }: { quest?: Quest; defa
           frequency: form.frequency,
           ownerId: form.category === "house" ? null : (form.ownerId ?? s.activePlayer),
           deadline: form.deadline || null,
+          days: form.days,
+          xp: toNum(form.xp),
+          coins: toNum(form.coins),
         },
         now,
       ),
@@ -117,6 +130,84 @@ export function QuestDialog({ quest, defaults, children }: { quest?: Quest; defa
               Deveres da casa não têm dono: quem concluir recebe o XP e as moedas.
             </p>
           )}
+
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium leading-none">Dias da semana</legend>
+            <div className="grid grid-cols-7 gap-1" role="group" aria-label="Dias da semana">
+              {WEEKDAYS.map((w) => {
+                const on = form.days.includes(w.day);
+                return (
+                  <button
+                    key={w.day}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleDay(w.day)}
+                    className={cn(
+                      "rounded-md border py-2 font-display text-xs font-semibold uppercase tracking-wider transition-all sm:text-sm",
+                      on
+                        ? "border-primary bg-primary/15 text-primary shadow-glow"
+                        : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                    )}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {form.days.length === 0 || form.days.length === 7
+                ? "Nenhum dia marcado: vale todos os dias, como antes."
+                : form.frequency === "daily"
+                  ? "Só aparece pendente e só tira HP nos dias marcados. Nos outros dias a missão descansa."
+                  : "Só aparece pendente a partir do dia marcado e só tira HP se esse dia passar no ciclo."}
+            </p>
+          </fieldset>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Recompensa</Label>
+              {customized && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, xp: null, coins: null }))}
+                  className="text-xs text-primary hover:underline"
+                >
+                  Voltar ao padrão
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="quest-xp" className="hud-label">XP</Label>
+                <Input
+                  id="quest-xp"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_CUSTOM_POINTS}
+                  step={1}
+                  value={form.xp ?? String(def.xp)}
+                  onChange={(e) => set("xp", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="quest-coins" className="hud-label">Moedas</Label>
+                <Input
+                  id="quest-coins"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_CUSTOM_POINTS}
+                  step={1}
+                  value={form.coins ?? String(def.coins)}
+                  onChange={(e) => set("coins", e.target.value)}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Padrão de {CATEGORY_LABEL[form.category]} ({FREQUENCY_LABEL[form.frequency]}): {def.xp} XP e {def.coins} moedas.
+            </p>
+          </div>
 
           {form.category === "company" && (
             <div className="space-y-1.5">

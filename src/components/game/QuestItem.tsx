@@ -3,8 +3,8 @@ import { ptBR } from "date-fns/locale";
 import { ArrowDown, ArrowUp, Check, Lock, Pencil, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { completeQuest, deleteQuest, isQuestDone, isSanctuaryQuest, moveQuest, undoQuest } from "@/lib/game/engine";
-import { FREQUENCY_LABEL, dayKey, rewardFor } from "@/lib/game/rules";
+import { completeQuest, deleteQuest, isQuestDone, isQuestDueToday, isSanctuaryQuest, moveQuest, undoQuest } from "@/lib/game/engine";
+import { FREQUENCY_LABEL, dayKey, daysLabel, rewardFor } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import type { Quest } from "@/lib/game/types";
 
@@ -29,6 +29,7 @@ export function QuestItem({
   const { state, now, dispatch } = useGame();
   const done = isQuestDone(state, quest, now);
   const r = rewardFor(quest);
+  const resting = !done && !isQuestDueToday(state, quest, now);
   const lockedForMe = quest.category === "habit" && quest.ownerId !== null && quest.ownerId !== state.activePlayer;
   const pos = siblings ? siblings.indexOf(quest.id) : -1;
   const move = (dir: -1 | 1) => siblings && dispatch((s) => moveQuest(s, quest.id, dir, siblings));
@@ -91,6 +92,8 @@ export function QuestItem({
         <p className={cn("truncate font-medium", done && "text-muted-foreground line-through decoration-hp-good/60")}>{quest.title}</p>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {!compact && <span className="uppercase tracking-wider">{FREQUENCY_LABEL[quest.frequency]}</span>}
+          {quest.days.length > 0 && <span className="text-foreground/70">{daysLabel(quest.days)}</span>}
+          {resting && <span className="rounded-sm border border-border px-1 uppercase tracking-wider">Descanso hoje</span>}
           {isSanctuaryQuest(quest) && <span className="text-gold">Santuário</span>}
           <span className="text-primary">+{r.xp} XP</span>
           <CoinAmount value={r.coins} prefix="+" className="text-xs" />
