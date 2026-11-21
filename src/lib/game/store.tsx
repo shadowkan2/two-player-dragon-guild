@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from "sonner";
 
 import { GameError, nowFor, processCycles } from "./engine";
-import { supabaseRepository, type GameRepository } from "./repository";
+import { CloudUnavailableError, supabaseRepository, type GameRepository } from "./repository";
 import { createSeedState } from "./seed";
 import type { EventKind, GameState, Player } from "./types";
 
@@ -39,13 +39,18 @@ const TOAST_KINDS: Partial<Record<EventKind, "error" | "success" | "info" | "war
 export function GameProvider({
   children,
   fallback,
+  renderOffline,
   repository = supabaseRepository,
 }: {
   children: ReactNode;
   fallback: ReactNode;
+  /** Tela quando a nuvem não responde e o aparelho ainda não tem a guilda (continua tentando). */
+  renderOffline?: (retry: () => void) => ReactNode;
   repository?: GameRepository;
 }) {
   const [state, setState] = useState<GameState | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [tick, setTick] = useState(0);
   const stateRef = useRef<GameState | null>(null);
   const seen = useRef<Set<string> | null>(null);
@@ -56,24 +61,45 @@ export function GameProvider({
     setState(next);
   }, []);
 
-  // Carga inicial + assinatura de mudanças vindas de outros aparelhos/abas.
+  // Carga inicial: lê a guilda da nuvem antes de qualquer coisa. O Dia 1 (createSeedState) só é
+  // criado quando a nuvem confirma que a guilda ainda não existe.
   useEffect(() => {
+    if (stateRef.current) return;
     let alive = true;
-    repository.load().then((loaded) => {
-      if (!alive) return;
-      const base = loaded ?? createSeedState(new Date());
-      seen.current = new Set(base.events.map((e) => e.id));
-      commit(processCycles(base, nowFor(base)));
-    });
+    let retryTimer: number | undefined;
+    repository.load().then(
+      (loaded) => {
+        if (!alive || stateRef.current) return;
+        const base = loaded ?? createSeedState(new Date());
+        seen.current = new Set(base.events.map((e) => e.id));
+        setOffline(false);
+        commit(processCycles(base, nowFor(base)));
+      },
+      (err) => {
+        if (!alive || stateRef.current) return;
+        if (!(err instanceof CloudUnavailableError)) console.error(err);
+        setOffline(true);
+        retryTimer = window.setTimeout(() => setAttempt((a) => a + 1), 5000);
+      },
+    );
+    return () => {
+      alive = false;
+      window.clearTimeout(retryTimer);
+    };
+  }, [repository, commit, attempt]);
+
+  // Mudanças vindas de outros aparelhos/abas.
+  useEffect(() => {
     const unsub = repository.subscribe((remote) => {
       lastSaved.current = JSON.stringify(remote);
+      seen.current ??= new Set(remote.events.map((e) => e.id));
+      setOffline(false);
       commit(remote);
     });
     const interval = window.setInterval(() => setTick((t) => t + 1), 30_000);
     const onVisible = () => document.visibilityState === "visible" && setTick((t) => t + 1);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      alive = false;
       unsub();
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
@@ -138,7 +164,7 @@ export function GameProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, dispatch, tick]);
 
-  if (!value) return <>{fallback}</>;
+  if (!value) return <>{offline && renderOffline ? renderOffline(() => setAttempt((a) => a + 1)) : fallback}</>;
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }
 

@@ -52,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:pl-64">
       {/* Navegação lateral (desktop) */}
-      <aside className="glass-strong fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-y-0 border-l-0 p-4 lg:flex">
+      <aside className="glass-strong fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-y-0 border-l-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] lg:flex">
         <div className="flex items-center gap-2.5 px-1">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-primary/50 bg-primary/10 shadow-glow">
             <Shield className="size-5 text-primary" />
@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Topo (celular) */}
-      <header className="glass-strong sticky top-0 z-20 flex items-center gap-2 border-x-0 border-t-0 px-3 py-2 lg:hidden">
+      <header className="glass-strong sticky top-0 z-20 flex items-center gap-2 border-x-0 border-t-0 pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
         <Shield className="size-5 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <EditableName

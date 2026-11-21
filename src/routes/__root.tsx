@@ -125,12 +125,18 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <GameProvider fallback={<LoadingScreen />}>
+      <GameProvider fallback={<LoadingScreen />} renderOffline={(retry) => <LoadingScreen offline onRetry={retry} />}>
         <AppShell>
           <Outlet />
         </AppShell>
       </GameProvider>
-      <Toaster position="top-center" theme="dark" richColors closeButton />
+      <Toaster
+        position="top-center"
+        theme="dark"
+        richColors
+        closeButton
+        mobileOffset={{ top: "calc(env(safe-area-inset-top) + 16px)" }}
+      />
     </QueryClientProvider>
   );
 }

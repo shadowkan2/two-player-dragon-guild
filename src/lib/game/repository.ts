@@ -94,13 +94,49 @@ let lastRemote = "";
 let channel: RealtimeChannel | null = null;
 const listeners = new Set<(state: GameState) => void>();
 
-async function fetchRemote(): Promise<{ state: GameState; revision: number } | null> {
-  const { data, error } = await withKey(supabase.rpc("guild_load", { _key: GUILD_ID }));
-  if (error) throw error;
+/** Erro de quando a nuvem não respondeu e este aparelho não tem nenhuma cópia da guilda. */
+export class CloudUnavailableError extends Error {
+  constructor() {
+    super("Não foi possível falar com a nuvem da guilda.");
+    this.name = "CloudUnavailableError";
+  }
+}
+
+const LOAD_TIMEOUT_MS = 8000;
+const LOAD_RETRY_DELAYS_MS = [0, 700, 1500, 3000];
+
+async function fetchRemote(timeoutMs = LOAD_TIMEOUT_MS): Promise<{ state: GameState; revision: number } | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const { data, error } = await withKey(supabase.rpc("guild_load", { _key: GUILD_ID })).abortSignal(ctrl.signal);
+    if (error) throw error;
+    return readRow(data);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readRow(data: unknown): { state: GameState; revision: number } | null {
   const row = data as { state?: unknown; revision?: number } | null;
   if (!row || typeof row.revision !== "number") return null;
   const state = parse(row.state);
-  return state ? { state, revision: row.revision } : null;
+  if (!state) throw new Error("Dados da guilda na nuvem ilegíveis.");
+  return { state, revision: row.revision };
+}
+
+/** Tenta algumas vezes (rede do celular pode demorar a acordar ao abrir o app). */
+async function fetchRemoteRetrying() {
+  let lastErr: unknown;
+  for (const delay of LOAD_RETRY_DELAYS_MS) {
+    if (delay) await new Promise((r) => setTimeout(r, delay));
+    try {
+      return await fetchRemote();
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 function emit(state: GameState) {
@@ -164,10 +200,15 @@ function queueRemote(state: GameState): Promise<void> {
 }
 
 export const supabaseRepository: GameRepository = {
+  /**
+   * Sempre lê a guilda da nuvem primeiro. Só devolve null (e o app cria o Dia 1) quando a nuvem
+   * confirmou que a guilda ainda não existe. Sem resposta da nuvem: usa a cópia deste aparelho, ou
+   * lança CloudUnavailableError se não houver cópia — nunca abre um Ovo zerado por falta de rede.
+   */
   async load() {
     const local = await localRepository.load();
     try {
-      const remote = await fetchRemote();
+      const remote = await fetchRemoteRetrying();
       if (remote) {
         revision = remote.revision;
         lastRemote = sharedJson(remote.state);
@@ -178,8 +219,9 @@ export const supabaseRepository: GameRepository = {
       revision = 0; // ainda não existe na nuvem: o primeiro salvamento cria a guilda
       return local;
     } catch (err) {
-      console.warn("[guilda] sem conexão com a nuvem, usando dados deste aparelho", err);
-      return local;
+      console.warn("[guilda] sem conexão com a nuvem", err);
+      if (local) return local; // ao reconectar, a versão mais nova da nuvem é adotada
+      throw new CloudUnavailableError();
     }
   },
   async save(state) {
