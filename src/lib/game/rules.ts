@@ -263,6 +263,10 @@ export const PENALTIES: Record<Category, { player: number; dragon: number; bothP
 
 export const HEALTHY_STREAK_GOAL = 7;
 
+/** Pendências: tamanho máximo do texto e da lista. */
+export const TODO_MAX_LENGTH = 140;
+export const TODO_MAX_ITEMS = 200;
+
 export function clampHp(n: number): number {
   return Math.max(0, Math.min(100, Math.round(n)));
 }

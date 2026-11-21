@@ -46,6 +46,9 @@ export interface Guild {
   createdAt: string;
   /** Segunda-feira que inicia a contagem dos ciclos quinzenais. */
   biweeklyAnchor: string;
+  /** Escudo de Descanso (férias/folga): fechamento de ciclos não tira HP nem quebra a sequência. */
+  restShield: boolean;
+  restShieldSince: string | null;
 }
 
 export interface Quest {
@@ -144,6 +147,14 @@ export interface GameEvent {
   message: string;
 }
 
+/** Item da lista de Pendências: nota rápida sem XP, moedas ou penalidade. */
+export interface TodoItem {
+  id: string;
+  text: string;
+  createdBy: PlayerId;
+  createdAt: string;
+}
+
 export interface MedalUnlock {
   id: string;
   at: string;
@@ -161,6 +172,8 @@ export interface GameState {
   redemptions: Redemption[];
   events: GameEvent[];
   medals: MedalUnlock[];
+  /** Pendências: lista rápida compartilhada, fora do sistema de pontos. */
+  todos: TodoItem[];
   /** Última chave de ciclo processada para cada frequência. */
   cycles: Record<CycleFrequency, string>;
   /** Jogador usando este aparelho (cada aparelho guarda a própria escolha). */

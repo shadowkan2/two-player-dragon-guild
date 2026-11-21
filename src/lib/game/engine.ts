@@ -9,6 +9,8 @@ import {
   MAX_CUSTOM_POINTS,
   SANCTUARY_FREQUENCIES,
   SANCTUARY_MISS_DAMAGE,
+  TODO_MAX_ITEMS,
+  TODO_MAX_LENGTH,
   DAY_MS,
   HEALTHY_STREAK_GOAL,
   PENALTIES,
@@ -43,6 +45,7 @@ import type {
   Reward,
   RewardScope,
   SanctuaryDragon,
+  TodoItem,
 } from "./types";
 
 export class GameError extends Error {}
@@ -362,6 +365,9 @@ export function processCycles(state: GameState, now: Date): GameState {
   if (!needs) return state;
 
   const s = clone(state);
+  // Escudo de Descanso: os ciclos fecham normalmente, mas sem dano e sem quebrar a sequência.
+  const shield = s.guild.restShield;
+  let shielded = 0;
   if (needsEvoRecovery(s)) recoverEvo(s, now);
   for (const f of CYCLE_FREQUENCIES) {
     const cur = cycleKey(f, now, anchor);
@@ -374,7 +380,8 @@ export function processCycles(state: GameState, now: Date): GameState {
       (q) => q.frequency === f && q.completedCycle !== prev && existedInPrev(q) && wasScheduledInCycle(s, q, f, prev),
     );
     for (const q of missed) {
-      if (isSanctuaryQuest(q)) damageSanctuary(s, q, now);
+      if (shield) shielded += 1;
+      else if (isSanctuaryQuest(q)) damageSanctuary(s, q, now);
       else applyPenalty(s, q, now);
     }
 
@@ -388,7 +395,7 @@ export function processCycles(state: GameState, now: Date): GameState {
         s.guild.healthyStreak += 1;
         s.guild.bestStreak = Math.max(s.guild.bestStreak, s.guild.healthyStreak);
         pushEvent(s, "streak", `Dia saudável completo! Sequência: ${s.guild.healthyStreak}/${HEALTHY_STREAK_GOAL}.`, now);
-      } else if (s.guild.healthyStreak > 0) {
+      } else if (s.guild.healthyStreak > 0 && !shield) {
         s.guild.healthyStreak = 0;
         pushEvent(s, "streak", "A sequência de dias saudáveis foi quebrada. Recomecem hoje!", now);
       }
@@ -399,8 +406,18 @@ export function processCycles(state: GameState, now: Date): GameState {
   for (const q of s.quests) {
     if (overdueOnce(q)) {
       q.penalized = true;
-      applyPenalty(s, q, now);
+      if (shield) shielded += 1;
+      else applyPenalty(s, q, now);
     }
+  }
+
+  if (shielded > 0) {
+    pushEvent(
+      s,
+      "info",
+      `Escudo de Descanso: ${shielded} ${shielded === 1 ? "missão ficou" : "missões ficaram"} para trás sem tirar HP de ninguém.`,
+      now,
+    );
   }
 
   if (s.dragon.fainted && s.dragon.rescueDay && s.dragon.rescueDay < today) {
@@ -727,6 +744,52 @@ export function ascendDragon(state: GameState, input: AscendInput, now: Date): G
   return s;
 }
 
+/* ---------------- Escudo de Descanso ---------------- */
+
+/**
+ * Liga/desliga o Escudo de Descanso. Antes de mudar, fecha os ciclos vencidos com a regra
+ * que valia até agora (ex.: dias de férias já passados continuam protegidos ao desligar).
+ */
+export function setRestShield(state: GameState, active: boolean, now: Date): GameState {
+  const s = clone(processCycles(state, now));
+  if (s.guild.restShield === active) return s;
+  s.guild.restShield = active;
+  s.guild.restShieldSince = active ? now.toISOString() : null;
+  pushEvent(
+    s,
+    "info",
+    active
+      ? "Escudo de Descanso ativado: penalidades pausadas e a sequência fica protegida."
+      : "Escudo de Descanso desativado: as penalidades voltam a valer a partir de agora.",
+    now,
+  );
+  return s;
+}
+
+/* ---------------- Pendências ---------------- */
+
+export function addTodo(state: GameState, text: string, playerId: PlayerId, now: Date): GameState {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (!t) throw new GameError("Escreva a pendência.");
+  if (t.length > TODO_MAX_LENGTH) throw new GameError(`Use até ${TODO_MAX_LENGTH} caracteres.`);
+  if (state.todos.length >= TODO_MAX_ITEMS) throw new GameError("A lista de pendências está cheia. Conclua alguns itens primeiro.");
+  const item: TodoItem = { id: uid(), text: t, createdBy: playerId, createdAt: now.toISOString() };
+  return { ...state, todos: [item, ...state.todos] };
+}
+
+/** Conclui (apaga) uma pendência. Não mexe em XP, moedas nem HP. */
+export function removeTodo(state: GameState, id: string): GameState {
+  return { ...state, todos: state.todos.filter((t) => t.id !== id) };
+}
+
+/** Desfaz a conclusão, devolvendo o item à posição em que estava. */
+export function restoreTodo(state: GameState, item: TodoItem, index: number): GameState {
+  if (state.todos.some((t) => t.id === item.id)) return state;
+  const todos = [...state.todos];
+  todos.splice(Math.max(0, Math.min(index, todos.length)), 0, item);
+  return { ...state, todos };
+}
+
 /* ---------------- Recomeçar ---------------- */
 
 /**
@@ -756,6 +819,8 @@ export function resetProgress(state: GameState, now: Date): GameState {
       sanctuaryId: null,
     })),
     rewards: structuredClone(state.rewards),
+    // Pendências são anotações do casal, não progresso: continuam na lista.
+    todos: structuredClone(state.todos),
     activePlayer: state.activePlayer,
   };
 }

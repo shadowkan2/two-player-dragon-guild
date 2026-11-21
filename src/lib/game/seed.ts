@@ -1,7 +1,7 @@
 import { cycleKey, dayKey, weekKey } from "./rules";
 import type { Frequency, GameState, PlayerId, Quest, Reward } from "./types";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const WATER_HABIT = "Beber 3L de água";
 const HABITS = [WATER_HABIT, "Academia / Cardio", "Dormir até 23h", "Acordar às 8h", "Comer fruta"];
@@ -54,7 +54,7 @@ export function createSeedState(now: Date = new Date()): GameState {
 
   return {
     version: SCHEMA_VERSION,
-    guild: { name: "Guilda Aurora", chest: 0, healthyStreak: 0, bestStreak: 0, createdAt, biweeklyAnchor: anchor },
+    guild: { name: "Guilda Aurora", chest: 0, healthyStreak: 0, bestStreak: 0, createdAt, biweeklyAnchor: anchor, restShield: false, restShieldSince: null },
     players: {
       p1: { id: "p1", name: "Jogador 1", hp: 100, xp: 0, coins: 0 },
       p2: { id: "p2", name: "Jogador 2", hp: 100, xp: 0, coins: 0 },
@@ -67,6 +67,7 @@ export function createSeedState(now: Date = new Date()): GameState {
     redemptions: [],
     events: [],
     medals: [],
+    todos: [],
     cycles: {
       daily: cycleKey("daily", now, anchor),
       weekly: cycleKey("weekly", now, anchor),
@@ -114,6 +115,14 @@ export function migrateState(raw: unknown, now: Date = new Date()): GameState | 
       ...s,
       version: 4,
       quests: s.quests.map((q) => ({ ...q, days: [], xp: null, coins: null })),
+    };
+  }
+  if (s.version === 4) {
+    s = {
+      ...s,
+      version: 5,
+      guild: { ...s.guild, restShield: false, restShieldSince: null },
+      todos: [],
     };
   }
   return s.version === SCHEMA_VERSION ? s : null;
