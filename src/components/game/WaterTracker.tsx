@@ -88,7 +88,7 @@ export function WaterTracker({ className }: { className?: string }) {
               type="number"
               inputMode="numeric"
               min={1}
-              step={50}
+              step={1}
               placeholder="Outro valor (ml)"
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
